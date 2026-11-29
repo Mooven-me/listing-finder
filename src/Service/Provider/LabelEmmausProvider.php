@@ -12,8 +12,8 @@ use Symfony\Component\DomCrawler\Crawler;
 class LabelEmmausProvider extends AbstractHttpListingProvider
 {
     private const BASE_URL = 'https://www.label-emmaus.co';
-    private const SEARCH_URL = 'https://www.label-emmaus.co/fr/nos-objets/';
-    private const ITEMS_PER_PAGE = 36;
+    private const SEARCH_URL = 'https://www.label-emmaus.co/fr/catalogue/';
+    private const ITEMS_PER_PAGE = 60;
     private const MIN_REQUEST_INTERVAL_MS = 1500;
     private const BLOCK_COOLDOWN_SECONDS = 900;
 
@@ -225,9 +225,9 @@ class LabelEmmausProvider extends AbstractHttpListingProvider
 
         $baseQuery = ['q' => $cleanQuery];
         if ('newest' === ($opts['sort'] ?? 'relevance')) {
-            $baseQuery['sort'] = '-created_at';
+            $baseQuery['tri'] = 'recent';
         } elseif ('price_asc' === ($opts['sort'] ?? 'relevance')) {
-            $baseQuery['sort'] = 'price';
+            $baseQuery['tri'] = 'price_asc';
         }
         if (null !== $minPrice) {
             $baseQuery['price_min'] = (string) (int) floor($minPrice);
@@ -292,7 +292,7 @@ class LabelEmmausProvider extends AbstractHttpListingProvider
                     break;
                 }
 
-                if ($this->isAntiBotChallengeHtml($html, ['application/ld+json', 'product-card', 'label-emmaus'])) {
+                if ($this->isAntiBotChallengeHtml($html, ['application/ld+json', 'product-card', 'catalogue-card', 'label-emmaus'])) {
                     $ssrBlocked = true;
                     $this->providerHealth?->markBlocked($this->getName(), 403, 'Anti-bot challenge on Label Emmaüs search', self::BLOCK_COOLDOWN_SECONDS);
                     break;
@@ -425,13 +425,23 @@ class LabelEmmausProvider extends AbstractHttpListingProvider
                 return;
             }
 
-            $linkNode = $card->filter('a[href*="/fr/"]');
+            $linkNode = $card->filter('a[href*="/fr/"]')->reduce(static function (Crawler $a): bool {
+                $candidateHref = trim((string) $a->attr('href'));
+                if ('' === $candidateHref || str_contains($candidateHref, '#')) {
+                    return false;
+                }
+
+                return !str_contains($candidateHref, '/nos-objets')
+                    && !str_contains($candidateHref, '/catalogue')
+                    && !str_contains($candidateHref, '/commander/')
+                    && !str_contains($candidateHref, '/ajax/');
+            });
             if (0 === $linkNode->count()) {
                 return;
             }
 
             $href = trim((string) $linkNode->first()->attr('href'));
-            if ('' === $href || str_contains($href, '/nos-objets') || str_contains($href, '/catalogue')) {
+            if ('' === $href) {
                 return;
             }
 
@@ -440,15 +450,41 @@ class LabelEmmausProvider extends AbstractHttpListingProvider
                 return;
             }
 
-            $titleNode = $card->filter('h2, h3, [class*="title"], [class*="name"]');
+            $ga4 = [];
+            $rawGa4 = trim((string) $card->attr('data-ga4-item'));
+            if ('' !== $rawGa4) {
+                try {
+                    /** @var mixed $decodedGa4 */
+                    $decodedGa4 = $this->decoder->decode($rawGa4, 'json');
+                    if (\is_array($decodedGa4)) {
+                        $ga4 = $decodedGa4;
+                    }
+                } catch (\Throwable) {
+                    $ga4 = [];
+                }
+            }
+
+            $preferredId = trim((string) $card->attr('data-id'));
+            if ('' === $preferredId) {
+                $preferredId = trim((string) $linkNode->first()->attr('data-offer_id'));
+            }
+            if ('' === $preferredId && isset($ga4['item_id']) && is_scalar($ga4['item_id'])) {
+                $preferredId = trim((string) $ga4['item_id']);
+            }
+
+            $titleNode = $card->filter('h2, h3, .product-title, [class*="title"], [class*="name"]');
             $title = $titleNode->count() > 0
                 ? trim((string) preg_replace('/\s+/', ' ', $titleNode->first()->text('')))
                 : trim((string) ($linkNode->first()->attr('title') ?: $linkNode->first()->text('')));
 
-            $priceNode = $card->filter('[class*="price"], [class*="prix"]');
-            $price = $priceNode->count() > 0
-                ? $this->parseEuroPrice($priceNode->first()->text(''))
-                : (1 === preg_match('/(\d+(?:[.,]\d{1,2})?)\s*€/u', $cardText, $m) ? $this->parseEuroPrice($m[1]) : 0.0);
+            $priceNode = $card->filter('.product-price-default-color, [class*="price"], [class*="prix"]');
+            $price = $priceNode->count() > 0 ? $this->parseEuroPrice($priceNode->first()->text('')) : 0.0;
+            if ($price <= 0.0 && isset($ga4['price']) && is_numeric($ga4['price'])) {
+                $price = round((float) $ga4['price'], 2);
+            }
+            if ($price <= 0.0 && 1 === preg_match('/(\d+(?:[.,]\d{1,2})?)\s*€/u', $cardText, $m)) {
+                $price = $this->parseEuroPrice($m[1]);
+            }
 
             $images = [];
             $imgNode = $card->filter('img');
@@ -472,6 +508,7 @@ class LabelEmmausProvider extends AbstractHttpListingProvider
                 minPrice: $minPrice,
                 maxPriceCap: $maxPriceCap,
                 conditionFilter: $conditionFilter,
+                preferredId: '' !== $preferredId ? $preferredId : null,
             );
             if (null !== $dto) {
                 $listings[] = $dto;
@@ -496,6 +533,7 @@ class LabelEmmausProvider extends AbstractHttpListingProvider
         ?float $minPrice,
         ?float $maxPriceCap,
         string $conditionFilter,
+        ?string $preferredId = null,
     ): ?FetchedListingDto {
         if ('' === $title || '' === $rawUrl || $price <= 0.0) {
             return null;
@@ -512,9 +550,13 @@ class LabelEmmausProvider extends AbstractHttpListingProvider
 
         $url = str_starts_with($rawUrl, 'http') ? $rawUrl : self::BASE_URL.'/'.ltrim($rawUrl, '/');
         $path = (string) (parse_url($url, \PHP_URL_PATH) ?? $url);
-        $externalId = 1 === preg_match('/-(\d{4,15})\/?$/', $path, $m)
-            ? $m[1]
-            : sha1(strtolower(rtrim($path, '/')));
+        if (null !== $preferredId && '' !== $preferredId) {
+            $externalId = $preferredId;
+        } else {
+            $externalId = 1 === preg_match('/-(\d{4,15})\/?$/', $path, $m)
+                ? $m[1]
+                : sha1(strtolower(rtrim($path, '/')));
+        }
 
         if (isset($seenIds[$externalId])) {
             return null;

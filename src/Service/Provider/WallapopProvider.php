@@ -16,13 +16,15 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 class WallapopProvider extends AbstractHttpListingProvider
 {
     private const API_SEARCH_URL = 'https://api.wallapop.com/api/v3/search';
-    private const WEB_SEARCH_URL = 'https://fr.wallapop.com/app/search';
+    private const WEB_SEARCH_URL = 'https://fr.wallapop.com/search';
     private const ITEM_BASE_URL = 'https://fr.wallapop.com/item/';
     private const ITEMS_PER_PAGE = 40;
     private const MIN_REQUEST_INTERVAL_MS = 1500;
     private const BLOCK_COOLDOWN_SECONDS = 900;
     private const DEFAULT_LAT = '48.8566';
     private const DEFAULT_LNG = '2.3522';
+    private const EU_HUB_LAT = '40.4168';
+    private const EU_HUB_LNG = '-3.7038';
 
     public function __construct(
         HttpClientInterface $httpClient,
@@ -240,18 +242,24 @@ class WallapopProvider extends AbstractHttpListingProvider
         $shippableOnly = (bool) ($opts['shippable_only'] ?? true);
         $excludeSold = (bool) ($opts['exclude_sold'] ?? true);
 
-        [$lat, $lng] = $this->resolveCoordinates(\is_string($opts['location'] ?? null) ? trim($opts['location']) : '');
+        $location = \is_string($opts['location'] ?? null) ? trim($opts['location']) : '';
+        [$lat, $lng] = $this->resolveCoordinates($location);
         $radiusKm = is_numeric($opts['radius_km'] ?? null) ? max(10, min(500, (int) $opts['radius_km'])) : 200;
+
+        $requestedSort = \is_string($opts['sort'] ?? null) ? $opts['sort'] : 'most_relevance';
+        // Wallapop's v3 search rewrites "most_relevance" into hyper-local "closest" around Paris.
+        // For nationwide/shippable searches without a specific city, use "newest" for broad catalog coverage.
+        $effectiveOrderBy = ('' === $location && 'most_relevance' === $requestedSort) ? 'newest' : $requestedSort;
 
         $baseQuery = [
             'keywords' => $cleanQuery,
             'source' => 'search_box',
             'latitude' => $lat,
             'longitude' => $lng,
-            'order_by' => \is_string($opts['sort'] ?? null) ? $opts['sort'] : 'most_relevance',
+            'order_by' => $effectiveOrderBy,
         ];
 
-        if ('' !== trim((string) ($opts['location'] ?? ''))) {
+        if ('' !== $location) {
             $baseQuery['distance_in_km'] = (string) $radiusKm;
         }
         if (is_numeric($opts['min_price'] ?? null) && (float) $opts['min_price'] > 0.0) {
@@ -273,11 +281,30 @@ class WallapopProvider extends AbstractHttpListingProvider
                 return $this->fallbackOrEmpty($cleanQuery, $maxPrice, $effectiveLimit, 'HTTP 403/429 anti-bot cooldown triggered');
             }
 
+            // Secondary EU shippable pass when French-only inventory returns 0 hits and no local city is locked
+            if ($shippableOnly && '' === $location) {
+                $euQuery = array_merge($baseQuery, [
+                    'latitude' => self::EU_HUB_LAT,
+                    'longitude' => self::EU_HUB_LNG,
+                ]);
+                $euApiSucceeded = false;
+                $euListings = $this->searchViaApi($euQuery, $effectiveLimit, true, $excludeSold, $euApiSucceeded, $blocked, true);
+                if ([] !== $euListings) {
+                    return $euListings;
+                }
+
+                if ($blocked) {
+                    return $this->fallbackOrEmpty($cleanQuery, $maxPrice, $effectiveLimit, 'HTTP 403/429 anti-bot cooldown triggered');
+                }
+
+                $apiSucceeded = $apiSucceeded || $euApiSucceeded;
+            }
+
             if ($apiSucceeded) {
                 return [];
             }
 
-            // Secondary SSR fallback on fr.wallapop.com/app/search
+            // Secondary SSR fallback on fr.wallapop.com/search
             $webListings = $this->searchViaWebSsr($baseQuery, $effectiveLimit, $shippableOnly, $excludeSold, $blocked);
             if ([] !== $webListings) {
                 return $webListings;
@@ -305,13 +332,16 @@ class WallapopProvider extends AbstractHttpListingProvider
         bool $excludeSold,
         bool &$apiSucceeded,
         bool &$blocked,
+        bool $requireExplicitShippableFlag = false,
     ): array {
         $collected = [];
         $seenIds = [];
         $maxPages = $this->resolveMaxPages($limit, self::ITEMS_PER_PAGE);
+        $maxRequests = $maxPages + 2;
+        $emptySteps = 0;
         $nextPageToken = null;
 
-        for ($page = 1; $page <= $maxPages; ++$page) {
+        for ($request = 1; $request <= $maxRequests; ++$request) {
             if (null !== $limit && \count($collected) >= $limit) {
                 break;
             }
@@ -323,14 +353,13 @@ class WallapopProvider extends AbstractHttpListingProvider
 
             if (null !== $this->providerHealth) {
                 $this->providerHealth->throttle($this->getName(), self::MIN_REQUEST_INTERVAL_MS);
-            } elseif ($page > 1) {
+            } elseif ($request > 1) {
                 usleep(250_000);
             }
 
-            $params = $baseQuery;
-            if (null !== $nextPageToken && '' !== $nextPageToken) {
-                $params['next_page'] = $nextPageToken;
-            }
+            $params = (null !== $nextPageToken && '' !== $nextPageToken)
+                ? ['next_page' => $nextPageToken]
+                : $baseQuery;
 
             $response = $this->httpClient->request('GET', self::API_SEARCH_URL, [
                 'timeout' => 10.0,
@@ -375,19 +404,26 @@ class WallapopProvider extends AbstractHttpListingProvider
             }
 
             $apiSucceeded = true;
+            $nextPageToken = isset($payload['meta']['next_page']) && \is_string($payload['meta']['next_page'])
+                ? trim($payload['meta']['next_page'])
+                : null;
+
             if ([] === $items) {
-                break;
+                ++$emptySteps;
+                if (null === $nextPageToken || '' === $nextPageToken || $emptySteps >= 2) {
+                    break;
+                }
+
+                continue;
             }
 
+            $emptySteps = 0;
             $remaining = null !== $limit ? ($limit - \count($collected)) : null;
-            $parsed = $this->parseItemsArray($items, $remaining, $seenIds, $shippableOnly, $excludeSold);
+            $parsed = $this->parseItemsArray($items, $remaining, $seenIds, $shippableOnly, $excludeSold, $requireExplicitShippableFlag);
             foreach ($parsed as $dto) {
                 $collected[] = $dto;
             }
 
-            $nextPageToken = isset($payload['meta']['next_page']) && \is_string($payload['meta']['next_page'])
-                ? $payload['meta']['next_page']
-                : null;
             if (null === $nextPageToken || '' === $nextPageToken) {
                 break;
             }
@@ -485,6 +521,7 @@ class WallapopProvider extends AbstractHttpListingProvider
         array &$seenIds,
         bool $shippableOnly,
         bool $excludeSold,
+        bool $requireExplicitShippableFlag = false,
     ): array {
         $listings = [];
 
@@ -500,7 +537,7 @@ class WallapopProvider extends AbstractHttpListingProvider
                 continue;
             }
 
-            if ($shippableOnly && !$this->isItemShippable($item)) {
+            if ($shippableOnly && !$this->isItemShippable($item, $requireExplicitShippableFlag)) {
                 continue;
             }
 
@@ -598,7 +635,7 @@ class WallapopProvider extends AbstractHttpListingProvider
     /**
      * @param array<string, mixed> $item
      */
-    private function isItemShippable(array $item): bool
+    private function isItemShippable(array $item, bool $requireExplicit = false): bool
     {
         if (isset($item['shipping']['item_is_shippable'])) {
             return (bool) $item['shipping']['item_is_shippable'];
@@ -610,7 +647,7 @@ class WallapopProvider extends AbstractHttpListingProvider
             return (bool) $item['supports_shipping'];
         }
 
-        return true;
+        return !$requireExplicit;
     }
 
     /**

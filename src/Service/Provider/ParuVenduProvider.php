@@ -130,7 +130,7 @@ class ParuVenduProvider extends AbstractHttpListingProvider
                 return null;
             }
 
-            if ($this->isAntiBotChallengeHtml($html, ['mondebarras', 'application/ld+json'])) {
+            if ($this->isAntiBotChallengeHtml($html, ['mondebarras', 'paruvendu', 'debarras-annonce', 'application/ld+json'])) {
                 $this->providerHealth?->markBlocked($this->getName(), 403, 'Anti-bot challenge on ParuVendu ad page', self::BLOCK_COOLDOWN_SECONDS);
 
                 return new ListingDetailsDto(rateLimited: true);
@@ -146,7 +146,7 @@ class ParuVenduProvider extends AbstractHttpListingProvider
             $condition = null;
             $images = [];
 
-            foreach (['.im12_txt_ann', '.annonce_description', '[itemprop="description"]', '.pv-description'] as $selector) {
+            foreach (['.im12_txt_ann', '#txt_ann', '.txt_ann', '.annonce_description', '[itemprop="description"]', '.pv-description'] as $selector) {
                 $node = $crawler->filter($selector);
                 if ($node->count() > 0 && '' !== trim($node->first()->text(''))) {
                     $description = trim((string) preg_replace('/\s+/', ' ', $node->first()->text('')));
@@ -275,7 +275,7 @@ class ParuVenduProvider extends AbstractHttpListingProvider
                     break;
                 }
 
-                if ($this->isAntiBotChallengeHtml($html, ['mondebarras', 'ergov3-annonce', 'application/ld+json'])) {
+                if ($this->isAntiBotChallengeHtml($html, ['mondebarras', 'paruvendu', 'debarras-annonce', 'ergov3-annonce', 'application/ld+json'])) {
                     $ssrBlocked = true;
                     $this->providerHealth?->markBlocked($this->getName(), 403, 'Anti-bot challenge on ParuVendu search', self::BLOCK_COOLDOWN_SECONDS);
                     break;
@@ -336,7 +336,7 @@ class ParuVenduProvider extends AbstractHttpListingProvider
         }
 
         if ('private' === ($opts['owner_type'] ?? 'private')) {
-            $params['codPro'] = '0';
+            $params['codPro'] = 'off';
         }
 
         if (is_numeric($opts['min_price'] ?? null) && (float) $opts['min_price'] > 0.0) {
@@ -367,23 +367,20 @@ class ParuVenduProvider extends AbstractHttpListingProvider
         $crawler = new Crawler($html, self::BASE_URL);
         $listings = [];
 
-        $cards = $crawler->filter('div[class*="ergov3-annonce"], div[class*="annonce"], article');
+        $cards = $crawler->filter('div.debarras-annonce, div[class*="ergov3-annonce"], div[class*="annonce"], article');
         $cards->each(function (Crawler $card) use (&$listings, &$seenIds, $limit): void {
             if (null !== $limit && \count($listings) >= $limit) {
                 return;
             }
 
-            $linkNode = $card->filter('a[href*="/mondebarras/"]');
-            if (0 === $linkNode->count()) {
+            $linkNode = $this->findAdLink($card);
+            if (null === $linkNode) {
                 return;
             }
 
-            $href = trim((string) $linkNode->first()->attr('href'));
-            if ('' === $href || str_contains($href, '/listefo/')) {
-                return;
-            }
-
-            $externalId = $this->extractAdId($href);
+            $href = trim((string) $linkNode->attr('href'));
+            $cardDataId = trim((string) $card->attr('data-id'));
+            $externalId = $this->extractAdId($href, $cardDataId);
             if ('' === $externalId || isset($seenIds[$externalId])) {
                 return;
             }
@@ -394,20 +391,37 @@ class ParuVenduProvider extends AbstractHttpListingProvider
                 return;
             }
 
+            $title = '';
             $titleNode = $card->filter('h2, h3, .ergov3-h3, [class*="title"]');
-            $title = $titleNode->count() > 0
-                ? trim((string) preg_replace('/\s+/', ' ', $titleNode->first()->text('')))
-                : trim((string) ($linkNode->first()->attr('title') ?: $linkNode->first()->text('')));
+            if ($titleNode->count() > 0) {
+                $title = trim((string) preg_replace('/\s+/', ' ', $titleNode->first()->text('')));
+            } else {
+                $boldSpan = $card->filter('p span.font-semibold, p span.block');
+                if ($boldSpan->count() > 0) {
+                    $title = trim((string) preg_replace('/\s+/', ' ', $boldSpan->first()->text('')));
+                } else {
+                    $title = trim((string) ($linkNode->attr('title') ?: $linkNode->text('')));
+                }
+            }
 
             if ('' === $title) {
                 return;
             }
 
             $price = 0.0;
-            $priceNode = $card->filter('[class*="price"], [class*="prix"]');
-            if ($priceNode->count() > 0) {
-                $price = $this->parseEuroPrice($priceNode->first()->text(''));
-            } elseif (1 === preg_match('/(\d{1,3}(?:[\s.\x{00A0}\x{202F}]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*€/u', $cardText, $m)) {
+            $priceNodes = $card->filter('[class*="price"], [class*="prix"], .text-red');
+            if ($priceNodes->count() > 0) {
+                $priceNodes->each(function (Crawler $pNode) use (&$price): void {
+                    if ($price > 0.0) {
+                        return;
+                    }
+                    $candidatePrice = $this->parseEuroPrice($pNode->text(''));
+                    if ($candidatePrice > 0.0) {
+                        $price = $candidatePrice;
+                    }
+                });
+            }
+            if ($price <= 0.0 && 1 === preg_match('/(\d{1,3}(?:[\s.\x{00A0}\x{202F}]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*€/u', $cardText, $m)) {
                 $price = $this->parseEuroPrice($m[1]);
             }
 
@@ -419,7 +433,7 @@ class ParuVenduProvider extends AbstractHttpListingProvider
             $imgNode = $card->filter('img');
             if ($imgNode->count() > 0) {
                 $src = trim((string) ($imgNode->first()->attr('data-src') ?: $imgNode->first()->attr('src')));
-                if ('' !== $src && str_starts_with($src, 'http')) {
+                if ('' !== $src && str_starts_with($src, 'http') && !str_contains(strtolower($src), 'novisu')) {
                     $images[] = $src;
                 }
             }
@@ -449,10 +463,44 @@ class ParuVenduProvider extends AbstractHttpListingProvider
         return $listings;
     }
 
-    private function extractAdId(string $href): string
+    private function findAdLink(Crawler $card): ?Crawler
+    {
+        $matched = null;
+        $card->filter('a[href]')->each(static function (Crawler $a) use (&$matched): void {
+            if (null !== $matched) {
+                return;
+            }
+
+            $href = trim((string) $a->attr('href'));
+            if ('' === $href || str_starts_with($href, '#') || str_starts_with(strtolower($href), 'javascript:')) {
+                return;
+            }
+            if (str_contains($href, '/listefo/') || str_contains($href, '/avis-recherche/') || str_contains($href, '/depose-annonce')) {
+                return;
+            }
+
+            if (1 === preg_match('/\d{7,15}A1K[A-Z0-9]+/i', $href)
+                || 1 === preg_match('/WB\d{5,15}/i', $href)
+                || str_contains($href, '/mondebarras/')
+                || str_contains($href, '/annonces/')
+            ) {
+                $matched = $a;
+            }
+        });
+
+        return $matched;
+    }
+
+    private function extractAdId(string $href, string $dataId = ''): string
     {
         if (1 === preg_match('/(WB\d{5,15})/i', $href, $m)) {
             return strtoupper($m[1]);
+        }
+        if ('' !== $dataId && 1 === preg_match('/^[A-Za-z0-9_-]{4,32}$/', $dataId)) {
+            return $dataId;
+        }
+        if (1 === preg_match('~/(\d{7,15})A1K[A-Z0-9]+~i', $href, $m)) {
+            return $m[1];
         }
         if (1 === preg_match('/-(\d{6,15})(?:\/|\?|$)/', $href, $m)) {
             return $m[1];

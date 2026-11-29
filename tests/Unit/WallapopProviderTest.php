@@ -108,6 +108,60 @@ final class WallapopProviderTest extends TestCase
         self::assertSame('https://fr.wallapop.com/item/nintendo-switch-oled-wp-101', $results[0]->url);
     }
 
+    public function testFollowsNextPageTokenWhenInitialBootstrapStepIsEmptyAndUsesNewestNationwide(): void
+    {
+        $capturedUrls = [];
+        $httpClient = new MockHttpClient(function (string $method, string $url) use (&$capturedUrls): MockResponse {
+            $capturedUrls[] = $url;
+
+            if (1 === \count($capturedUrls)) {
+                return new MockResponse((string) json_encode([
+                    'data' => [
+                        'section' => [
+                            'type' => 'organic_search_results',
+                            'payload' => ['items' => []],
+                        ],
+                    ],
+                    'meta' => ['next_page' => 'jwt-step-2-token'],
+                ]));
+            }
+
+            return new MockResponse((string) json_encode([
+                'data' => [
+                    'section' => [
+                        'type' => 'organic_search_results',
+                        'payload' => [
+                            'items' => [
+                                [
+                                    'id' => 'wp-900',
+                                    'title' => 'Corsair RM1000x PSU 1000W',
+                                    'price' => ['amount' => 75.0, 'currency' => 'EUR'],
+                                    'web_slug' => 'corsair-rm1000x-wp-900',
+                                    'condition' => 'good',
+                                    'shipping' => ['item_is_shippable' => true],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+                'meta' => ['next_page' => null],
+            ]));
+        });
+
+        $provider = $this->createProvider($httpClient);
+        $results = $provider->search('PSU 1000W', 80.0, 10, []);
+
+        self::assertCount(2, $capturedUrls);
+        parse_str((string) parse_url($capturedUrls[0], \PHP_URL_QUERY), $q1);
+        parse_str((string) parse_url($capturedUrls[1], \PHP_URL_QUERY), $q2);
+        self::assertSame('newest', $q1['order_by'] ?? null);
+        self::assertSame(['next_page' => 'jwt-step-2-token'], $q2);
+
+        self::assertCount(1, $results);
+        self::assertSame('wp-900', $results[0]->externalId);
+        self::assertSame(75.0, $results[0]->price);
+    }
+
     public function testFetchListingDetailsAndCooldown(): void
     {
         $nextHtml = sprintf(

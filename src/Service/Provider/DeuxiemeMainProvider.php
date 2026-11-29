@@ -213,7 +213,8 @@ class DeuxiemeMainProvider extends AbstractHttpListingProvider
         $excludeSold = (bool) ($opts['exclude_sold'] ?? true);
         $privateOnly = 'private' === ($opts['owner_type'] ?? 'private');
 
-        $slugQuery = rawurlencode($cleanQuery);
+        $normalizedSlug = (string) preg_replace('/\s+/u', ' ', mb_strtolower($cleanQuery));
+        $slugQuery = str_replace('%27', "'", urlencode($normalizedSlug));
         $baseUrl = sprintf('%s/q/%s/', self::BASE_URL, $slugQuery);
         $baseParams = $this->buildQueryParams($maxPrice, $opts);
         $maxPages = $this->resolveMaxPages($effectiveLimit, self::ITEMS_PER_PAGE);

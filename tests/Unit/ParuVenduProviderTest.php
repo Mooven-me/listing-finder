@@ -63,7 +63,7 @@ HTML;
         self::assertCount(1, $capturedUrls);
         parse_str((string) parse_url($capturedUrls[0], \PHP_URL_QUERY), $query);
         self::assertSame('switch netgear', $query['fulltext'] ?? null);
-        self::assertSame('0', $query['codPro'] ?? null);
+        self::assertSame('off', $query['codPro'] ?? null);
         self::assertSame('20', $query['px0'] ?? null);
         self::assertSame('120', $query['px1'] ?? null);
         self::assertSame('69001', $query['lo'] ?? null);
@@ -74,6 +74,35 @@ HTML;
         self::assertSame('WB170998877', $results[0]->externalId);
         self::assertSame(55.0, $results[0]->price);
         self::assertSame('https://www.paruvendu.fr/mondebarras/informatique/switch-netgear-WB170998877/', $results[0]->url);
+    }
+
+    public function testParsesLiveDebarrasAnnonceTailwindCardWithA1KUrl(): void
+    {
+        $html = <<<'HTML'
+<!doctype html><html><body>
+  <div class="debarras-annonce border-1 bg-white p-4" data-id="1291294898">
+    <div class="flex gap-4">
+      <a href="https://www.paruvendu.fr/annonces/high-tech/corsair-cx650-atx-650w-passy-74190/1291294898A1KBMUMI000" title="CORSAIR CX650 ATX 650W Passy (74)">
+        <img src="https://img.paruvendu.fr/media_ext/corsair.jpg" />
+      </a>
+      <a class="flex-1" href="https://www.paruvendu.fr/annonces/high-tech/corsair-cx650-atx-650w-passy-74190/1291294898A1KBMUMI000" title="CORSAIR CX650 ATX 650W Passy (74)">
+        <div class="text-red border-red"><div>30 €</div></div>
+        <p class="text-sm"><span class="font-semibold block">Corsair cx650 atx 650w</span> alimentation certifiée 80 plus bronze</p>
+      </a>
+    </div>
+  </div>
+</body></html>
+HTML;
+
+        $provider = $this->createProvider(new MockHttpClient([new MockResponse($html)]));
+        $results = $provider->search('alimentation modulaire', 75.0, 10, []);
+
+        self::assertCount(1, $results);
+        self::assertSame('1291294898', $results[0]->externalId);
+        self::assertSame('Corsair cx650 atx 650w', $results[0]->title);
+        self::assertSame(30.0, $results[0]->price);
+        self::assertSame('https://www.paruvendu.fr/annonces/high-tech/corsair-cx650-atx-650w-passy-74190/1291294898A1KBMUMI000', $results[0]->url);
+        self::assertSame(['https://img.paruvendu.fr/media_ext/corsair.jpg'], $results[0]->imageUrls);
     }
 
     public function testFetchListingDetailsAndCooldown(): void

@@ -59,9 +59,10 @@ HTML;
         $results = $provider->search('canon ae-1', 120.0, 10, $normalized['labelemmaus']);
 
         self::assertCount(1, $capturedUrls);
+        self::assertStringContainsString('/fr/catalogue/', $capturedUrls[0]);
         parse_str((string) parse_url($capturedUrls[0], \PHP_URL_QUERY), $query);
         self::assertSame('canon ae-1', $query['q'] ?? null);
-        self::assertSame('-created_at', $query['sort'] ?? null);
+        self::assertSame('recent', $query['tri'] ?? null);
         self::assertSame('30', $query['price_min'] ?? null);
         self::assertSame('180', $query['price_max'] ?? null);
 
@@ -69,6 +70,38 @@ HTML;
         self::assertSame('884512', $results[0]->externalId);
         self::assertSame(95.0, $results[0]->price);
         self::assertSame('Très bon état', $results[0]->conditionState);
+    }
+
+    public function testParsesLiveCatalogueCardWithDataIdAndGa4Item(): void
+    {
+        $html = <<<'HTML'
+<!doctype html><html><body>
+  <div class="product-card catalogue-card" data-id="35266299" data-ga4-item='{"item_id": "35266299", "price": 18.5, "item_merchant": "Web Solidarité"}'>
+    <div class="product-image-wrapper">
+      <a href="/fr/cable-dalimentation-35266299/" title="Câble d'alimentation" data-offer_id="35266299">
+        <img src="/media/ext/500x500/img.webp" />
+      </a>
+    </div>
+    <div class="product-description-wrapper">
+      <a href="/fr/cable-dalimentation-35266299/" title="Câble d'alimentation" data-offer_id="35266299">
+        <p class="product-title body1">Alimentation PC 500W</p>
+      </a>
+      <p class="product-price-wrapper"><span class="h2 product-price-default-color">18,50 €</span></p>
+      <a href="/fr/cable-dalimentation-35266299/#book-modal">Plusieurs vendeurs</a>
+    </div>
+  </div>
+</body></html>
+HTML;
+
+        $provider = $this->createProvider(new MockHttpClient([new MockResponse($html)]));
+        $results = $provider->search('alimentation', 50.0, 10, []);
+
+        self::assertCount(1, $results);
+        self::assertSame('35266299', $results[0]->externalId);
+        self::assertSame('Alimentation PC 500W', $results[0]->title);
+        self::assertSame(18.5, $results[0]->price);
+        self::assertSame('https://www.label-emmaus.co/fr/cable-dalimentation-35266299/', $results[0]->url);
+        self::assertSame(['https://www.label-emmaus.co/media/ext/500x500/img.webp'], $results[0]->imageUrls);
     }
 
     public function testFetchListingDetailsAndCooldown(): void

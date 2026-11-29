@@ -18,7 +18,8 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 class CashConvertersProvider extends AbstractHttpListingProvider
 {
     private const BASE_URL = 'https://www.cashconverters.fr';
-    private const ALGOLIA_CACHE_KEY = 'cashconverters_algolia_config_v1';
+    private const SEARCH_PATH = '/p/search';
+    private const ALGOLIA_CACHE_KEY = 'cashconverters_algolia_config_v2';
     private const ITEMS_PER_PAGE = 30;
     private const MIN_REQUEST_INTERVAL_MS = 1500;
     private const BLOCK_COOLDOWN_SECONDS = 900;
@@ -317,7 +318,7 @@ class CashConvertersProvider extends AbstractHttpListingProvider
                 $item->expiresAfter(86400);
 
                 $this->providerHealth?->throttle($this->getName(), self::MIN_REQUEST_INTERVAL_MS);
-                $response = $this->httpClient->request('GET', self::BASE_URL.'/', [
+                $response = $this->httpClient->request('GET', self::BASE_URL.self::SEARCH_PATH, [
                     'timeout' => 10.0,
                     'headers' => $this->defaultHeaders(),
                 ]);
@@ -350,13 +351,19 @@ class CashConvertersProvider extends AbstractHttpListingProvider
                 $apiKey = null;
                 $indexName = null;
 
-                if (1 === preg_match('/["\'](?:algolia_?app_?id|applicationId|appId)["\']\s*[:=]\s*["\']([A-Z0-9]{8,16})["\']/i', $html, $m)) {
+                if (1 === preg_match('/data-application-id=["\']([A-Z0-9]{8,16})["\']/i', $html, $m)
+                    || 1 === preg_match('/["\'](?:algolia_?app_?id|applicationId|appId)["\']\s*[:=]\s*["\']([A-Z0-9]{8,16})["\']/i', $html, $m)
+                ) {
                     $appId = $m[1];
                 }
-                if (1 === preg_match('/["\'](?:algolia_?api_?key|searchApiKey|apiKey)["\']\s*[:=]\s*["\']([a-f0-9]{20,64})["\']/i', $html, $m)) {
+                if (1 === preg_match('/data-api-(?:admin-)?key=["\']([a-f0-9]{20,64})["\']/i', $html, $m)
+                    || 1 === preg_match('/["\'](?:algolia_?api_?key|searchApiKey|apiKey)["\']\s*[:=]\s*["\']([a-f0-9]{20,64})["\']/i', $html, $m)
+                ) {
                     $apiKey = $m[1];
                 }
-                if (1 === preg_match('/["\'](?:algolia_?index_?name|indexName|productsIndex)["\']\s*[:=]\s*["\']([a-zA-Z0-9_.-]{3,80})["\']/i', $html, $m)) {
+                if (1 === preg_match('/data-index-name=["\']([a-zA-Z0-9_.-]{3,80})["\']/i', $html, $m)
+                    || 1 === preg_match('/["\'](?:algolia_?index_?name|indexName|productsIndex)["\']\s*[:=]\s*["\']([a-zA-Z0-9_.-]{3,80})["\']/i', $html, $m)
+                ) {
                     $indexName = $m[1];
                 }
 
@@ -476,14 +483,22 @@ class CashConvertersProvider extends AbstractHttpListingProvider
                     continue;
                 }
 
-                if ($excludeSold && (false === ($hit['in_stock'] ?? true) || (isset($hit['stock']) && is_numeric($hit['stock']) && (int) $hit['stock'] <= 0))) {
+                if ($excludeSold && (
+                    false === ($hit['in_stock'] ?? true)
+                    || (isset($hit['stock']) && is_numeric($hit['stock']) && (int) $hit['stock'] <= 0)
+                    || (isset($hit['nbOffer']) && is_numeric($hit['nbOffer']) && (int) $hit['nbOffer'] <= 0)
+                )) {
                     continue;
                 }
 
                 $externalId = isset($hit['objectID']) && is_scalar($hit['objectID']) ? trim((string) $hit['objectID']) : '';
-                $title = isset($hit['name']) && \is_string($hit['name'])
-                    ? trim($hit['name'])
-                    : (isset($hit['title']) && \is_string($hit['title']) ? trim($hit['title']) : '');
+                $title = '';
+                foreach (['name', 'title', 'label'] as $titleKey) {
+                    if (isset($hit[$titleKey]) && \is_string($hit[$titleKey]) && '' !== trim($hit[$titleKey])) {
+                        $title = trim($hit[$titleKey]);
+                        break;
+                    }
+                }
                 $price = isset($hit['price']) && is_numeric($hit['price']) ? round((float) $hit['price'], 2) : 0.0;
 
                 if ('' === $externalId || '' === $title || $price <= 0.0 || isset($seenIds[$externalId])) {
@@ -505,17 +520,22 @@ class CashConvertersProvider extends AbstractHttpListingProvider
                 }
 
                 $rawUrl = isset($hit['url']) && \is_string($hit['url']) ? trim($hit['url']) : '';
-                $url = '' !== $rawUrl
-                    ? (str_starts_with($rawUrl, 'http') ? $rawUrl : self::BASE_URL.'/'.ltrim($rawUrl, '/'))
-                    : sprintf('%s/produit/%s', self::BASE_URL, rawurlencode($externalId));
+                $slug = isset($hit['slug']) && \is_string($hit['slug']) ? trim($hit['slug']) : '';
+                if ('' !== $rawUrl) {
+                    $url = str_starts_with($rawUrl, 'http') ? $rawUrl : self::BASE_URL.'/'.ltrim($rawUrl, '/');
+                } elseif ('' !== $slug) {
+                    $url = sprintf('%s/product/%s', self::BASE_URL, ltrim($slug, '/'));
+                } else {
+                    $url = sprintf('%s/product/%s', self::BASE_URL, rawurlencode($externalId));
+                }
 
                 $images = [];
-                foreach (['image_url', 'image', 'thumbnail'] as $imgKey) {
+                foreach (['image_url', 'image', 'image1', 'image2', 'thumbnail'] as $imgKey) {
                     if (isset($hit[$imgKey]) && \is_string($hit[$imgKey]) && '' !== trim($hit[$imgKey])) {
                         $images[] = trim($hit[$imgKey]);
-                        break;
                     }
                 }
+                $images = array_values(array_unique($images));
 
                 $seenIds[$externalId] = true;
                 $collected[] = new FetchedListingDto(
@@ -562,7 +582,7 @@ class CashConvertersProvider extends AbstractHttpListingProvider
 
         $this->providerHealth?->throttle($this->getName(), self::MIN_REQUEST_INTERVAL_MS);
 
-        $response = $this->httpClient->request('GET', self::BASE_URL.'/recherche', [
+        $response = $this->httpClient->request('GET', self::BASE_URL.self::SEARCH_PATH, [
             'timeout' => 10.0,
             'headers' => $this->defaultHeaders(),
             'query' => ['q' => $cleanQuery],

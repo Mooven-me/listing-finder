@@ -212,6 +212,7 @@ class VintedProvider extends AbstractHttpListingProvider
 
         $opts = $this->normalizeOptions($options);
         $effectiveLimit = (null !== $limit && $limit > 0) ? $limit : null;
+        $excludeSold = (bool) ($opts['exclude_sold'] ?? true);
 
         $queryParams = [
             'search_text' => $cleanQuery,
@@ -240,7 +241,7 @@ class VintedProvider extends AbstractHttpListingProvider
         try {
             // 1. Primary: Crawl Vinted SSR catalog HTML across pages
             $ssrSucceeded = false;
-            $webListings = $this->crawlCatalogPages($queryParams, $effectiveLimit, $ssrSucceeded);
+            $webListings = $this->crawlCatalogPages($queryParams, $effectiveLimit, $ssrSucceeded, $excludeSold);
             if ([] !== $webListings) {
                 return $webListings;
             }
@@ -282,6 +283,10 @@ class VintedProvider extends AbstractHttpListingProvider
             $listings = [];
             foreach ($slice as $item) {
                 if (!\is_array($item)) {
+                    continue;
+                }
+
+                if ($excludeSold && (true === ($item['is_closed'] ?? false) || true === ($item['is_reserved'] ?? false) || false === ($item['can_buy'] ?? true))) {
                     continue;
                 }
 
@@ -332,7 +337,7 @@ class VintedProvider extends AbstractHttpListingProvider
      *
      * @return list<FetchedListingDto>
      */
-    private function crawlCatalogPages(array $queryParams, ?int $limit, bool &$ssrSucceeded = false): array
+    private function crawlCatalogPages(array $queryParams, ?int $limit, bool &$ssrSucceeded = false, bool $excludeSold = true): array
     {
         $collected = [];
         $seenIds = [];
@@ -382,12 +387,18 @@ class VintedProvider extends AbstractHttpListingProvider
                 break;
             }
 
-            if (1 === $page && (str_contains($html, '<body') || str_contains($html, '__next') || str_contains($html, 'catalog'))) {
-                $ssrSucceeded = true;
+            if ($this->isAntiBotChallengeHtml($html, ['new-item-box', 'feed-grid', 'catalog-empty', '__next_f', '/items/'])) {
+                $this->providerHealth?->markBlocked($this->getName(), 403, 'Anti-bot challenge page on Vinted catalog', self::BLOCK_COOLDOWN_SECONDS);
+                break;
             }
 
             $remaining = null !== $limit ? ($limit - \count($collected)) : null;
-            $parsedFromHtml = $this->parseCatalogHtml($html, $remaining, $seenIds);
+            $parsedFromHtml = $this->parseCatalogHtml($html, $remaining, $seenIds, $excludeSold);
+
+            if (1 === $page && ([] !== $parsedFromHtml || str_contains($html, 'catalog-empty') || str_contains($html, 'feed-grid') || str_contains($html, 'new-item-box') || str_contains($html, '__next_f'))) {
+                $ssrSucceeded = true;
+            }
+
             if ([] === $parsedFromHtml) {
                 break;
             }
@@ -410,12 +421,12 @@ class VintedProvider extends AbstractHttpListingProvider
      *
      * @return list<FetchedListingDto>
      */
-    private function parseCatalogHtml(string $html, ?int $limit, array &$seenIds = []): array
+    private function parseCatalogHtml(string $html, ?int $limit, array &$seenIds = [], bool $excludeSold = true): array
     {
         $crawler = new Crawler($html, 'https://www.vinted.fr');
         $listings = [];
 
-        $crawler->filter('a[href*="/items/"]')->each(function (Crawler $node) use (&$listings, &$seenIds, $limit): void {
+        $crawler->filter('a[href*="/items/"]')->each(function (Crawler $node) use (&$listings, &$seenIds, $limit, $excludeSold): void {
             if (null !== $limit && \count($listings) >= $limit) {
                 return;
             }
@@ -430,7 +441,22 @@ class VintedProvider extends AbstractHttpListingProvider
                 return;
             }
 
-            $rawTitleAttr = trim((string) $node->attr('title'));
+            if ($excludeSold) {
+                $isMarkedUnavailable = false;
+                $node->ancestors()->slice(0, 4)->each(static function (Crawler $ancestor) use (&$isMarkedUnavailable): void {
+                    if ($isMarkedUnavailable) {
+                        return;
+                    }
+                    if ($ancestor->filter('[data-testid*="sold"], [data-testid*="reserved"]')->count() > 0) {
+                        $isMarkedUnavailable = true;
+                    }
+                });
+                if ($isMarkedUnavailable) {
+                    return;
+                }
+            }
+
+            $rawTitleAttr = $this->extractOverlaySummary($node);
             if ('' === $rawTitleAttr) {
                 return;
             }
@@ -458,19 +484,20 @@ class VintedProvider extends AbstractHttpListingProvider
                 $title = trim($parts[0]);
             }
 
+            $title = trim(ltrim($title, ', '));
             if ($price <= 0.0 || '' === $title) {
                 return;
             }
 
             $images = [];
-            $ancestors = $node->ancestors()->slice(0, 3);
+            $ancestors = $node->ancestors()->slice(0, 4);
             $ancestors->each(static function (Crawler $ancestor) use (&$images): void {
                 if ([] !== $images) {
                     return;
                 }
                 $imgs = $ancestor->filter('img');
                 if ($imgs->count() > 0) {
-                    $src = trim((string) $imgs->first()->attr('src'));
+                    $src = trim((string) ($imgs->first()->attr('src') ?: $imgs->first()->attr('data-src')));
                     if ('' !== $src) {
                         $images[] = $src;
                     }
@@ -502,6 +529,48 @@ class VintedProvider extends AbstractHttpListingProvider
         });
 
         return $listings;
+    }
+
+    private function extractOverlaySummary(Crawler $node): string
+    {
+        $directTitle = trim((string) $node->attr('title'));
+        if ('' !== $directTitle) {
+            return $directTitle;
+        }
+
+        $titledDescendant = $node->filter('[title]');
+        if ($titledDescendant->count() > 0) {
+            $childTitle = trim((string) $titledDescendant->first()->attr('title'));
+            if ('' !== $childTitle) {
+                return $childTitle;
+            }
+        }
+
+        $ariaLabel = trim((string) $node->attr('aria-label'));
+        if ('' !== $ariaLabel) {
+            return $ariaLabel;
+        }
+
+        $linkText = trim(ltrim((string) preg_replace('/\s+/u', ' ', $node->text('')), ', '));
+        if ('' !== $linkText && str_contains($linkText, '€')) {
+            return $linkText;
+        }
+
+        $ancestorAlt = '';
+        $node->ancestors()->slice(0, 4)->each(static function (Crawler $ancestor) use (&$ancestorAlt): void {
+            if ('' !== $ancestorAlt) {
+                return;
+            }
+            $img = $ancestor->filter('img[alt]');
+            if ($img->count() > 0) {
+                $alt = trim((string) $img->first()->attr('alt'));
+                if ('' !== $alt && str_contains($alt, '€')) {
+                    $ancestorAlt = $alt;
+                }
+            }
+        });
+
+        return $ancestorAlt;
     }
 
     private function isVintedItemSoldOrClosed(string $html): bool
