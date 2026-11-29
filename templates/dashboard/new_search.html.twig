@@ -1,0 +1,401 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}New Search Request — Listing Finder{% endblock %}
+
+{% block body %}
+<div class="min-h-screen flex flex-col lg:flex-row bg-zinc-950 text-zinc-100">
+    {# ==================== LEFT SIDEBAR ==================== #}
+    <aside class="w-full lg:w-72 xl:w-80 shrink-0 bg-zinc-900/60 border-b lg:border-b-0 lg:border-r border-zinc-800/90 flex flex-col lg:h-screen lg:sticky lg:top-0">
+        {# Brand Header #}
+        <div class="px-4 py-4 border-b border-zinc-800/90 flex items-center justify-between">
+            <a href="{{ path('app_dashboard') }}" class="flex items-center gap-2.5 group">
+                <div class="w-8 h-8 rounded-md bg-zinc-100 text-zinc-950 flex items-center justify-center">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                        <circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-sm font-semibold tracking-tight text-zinc-100">Listing Finder</h1>
+                    <p class="text-[11px] font-mono text-zinc-500">{{ global_stats.ai_model }}</p>
+                </div>
+            </a>
+            <a
+                href="{{ path('app_dashboard') }}"
+                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-200 transition-colors"
+            >
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+                <span>Dashboard</span>
+            </a>
+        </div>
+
+        {# Global Telemetry Summary #}
+        <div class="px-4 py-3 border-b border-zinc-800/90 bg-zinc-950/40">
+            <div class="flex items-center justify-between mb-2">
+                <span class="text-[10px] font-mono uppercase tracking-wider text-zinc-500">Live Telemetry</span>
+                <span class="text-[10px] font-mono text-zinc-500">{{ global_stats.active_crons }} cron</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-center">
+                <div class="p-2 rounded-md bg-zinc-900 border border-zinc-800">
+                    <div class="text-[10px] font-mono uppercase text-zinc-500">Total Ads</div>
+                    <div class="text-sm font-semibold font-mono text-zinc-100">{{ global_stats.total_listings }}</div>
+                </div>
+                <div class="p-2 rounded-md bg-zinc-900 border border-zinc-800">
+                    <div class="text-[10px] font-mono uppercase text-zinc-500">Evaluated</div>
+                    <div class="text-sm font-semibold font-mono text-zinc-100">{{ global_stats.total_evaluated }}</div>
+                </div>
+                <div class="p-2 rounded-md bg-zinc-900 border border-zinc-800">
+                    <div class="text-[10px] font-mono uppercase text-zinc-500">Queue</div>
+                    <div class="text-sm font-semibold font-mono {{ global_stats.queued_messages > 0 ? 'text-amber-400' : 'text-emerald-400' }}">
+                        {{ global_stats.queued_messages }}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {# Saved Searches List #}
+        <div class="p-3 flex-1 overflow-y-auto space-y-1.5">
+            <div class="px-1.5 py-1 flex items-center justify-between text-[11px] font-mono uppercase tracking-wider text-zinc-500">
+                <span>Searches ({{ searches_summaries|length }})</span>
+            </div>
+
+            {% for item in searches_summaries %}
+                {% set s = item.entity %}
+                <a
+                    href="{{ path('app_dashboard', {'search': s.id}) }}"
+                    class="block p-3 rounded-lg border bg-zinc-950/40 border-zinc-800/80 hover:border-zinc-700 hover:bg-zinc-900/50 transition-colors"
+                >
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="font-medium text-xs text-zinc-100 line-clamp-1">
+                            #{{ s.id }} {{ s.topic }}
+                        </div>
+                        <span class="shrink-0 font-mono text-[11px] text-zinc-400">
+                            {{ s.targetPrice|number_format(0) }} EUR
+                        </span>
+                    </div>
+                    <div class="mt-1.5 flex items-center justify-between text-[11px] text-zinc-500 font-mono">
+                        <span>{{ item.evaluated_ads }}/{{ item.total_ads }}</span>
+                        <span class="w-1.5 h-1.5 rounded-full {{ s.cronTask ? 'bg-emerald-500' : 'bg-zinc-700' }}" title="{{ s.cronTask ? 'Cron Active' : 'Cron Paused' }}"></span>
+                    </div>
+                </a>
+            {% else %}
+                <p class="px-2 py-6 text-center text-xs text-zinc-500">No saved searches yet.</p>
+            {% endfor %}
+        </div>
+    </aside>
+
+    {# ==================== MAIN CONTENT ==================== #}
+    <main class="flex-1 min-w-0 p-5 lg:p-8">
+        <div class="max-w-5xl mx-auto space-y-6">
+            {# Header #}
+            <div class="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800/90 pb-5">
+                <div>
+                    <div class="flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider text-zinc-500 mb-1">
+                        <a href="{{ path('app_dashboard') }}" class="hover:text-zinc-300">Dashboard</a>
+                        <span>/</span>
+                        <span class="text-zinc-300">New Search</span>
+                    </div>
+                    <h2 class="text-xl font-semibold tracking-tight text-zinc-100">New Search Request</h2>
+                    <p class="mt-1 text-xs text-zinc-400">
+                        Define your product specification once. The AI expands marketplace search queries and monitors strictly second-hand and refurbished marketplaces on a recurring schedule.
+                    </p>
+                </div>
+                <a
+                    href="{{ path('app_dashboard') }}"
+                    class="px-3 py-1.5 rounded-md text-xs font-medium bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 transition-colors"
+                >
+                    Cancel
+                </a>
+            </div>
+
+            {# Flash Messages #}
+            {% for label, messages in app.flashes %}
+                {% for message in messages %}
+                    <div class="px-4 py-3 rounded-lg border text-xs font-mono {{ label == 'error'
+                        ? 'bg-rose-950/50 border-rose-900 text-rose-200'
+                        : (label == 'success' ? 'bg-emerald-950/50 border-emerald-900 text-emerald-200' : 'bg-zinc-900 border-zinc-700 text-zinc-200') }}">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            {% endfor %}
+
+            <form id="newSearchForm" method="post" action="{{ path('app_dashboard_search_new') }}" class="space-y-6 text-xs">
+                <input type="hidden" name="_token" value="{{ csrf_token('dashboard_new_search') }}">
+
+                {# Section 1: Specification & Schedule #}
+                <section class="rounded-lg border border-zinc-800 bg-zinc-900/50 overflow-hidden">
+                    <div class="px-5 py-3.5 border-b border-zinc-800 bg-zinc-950/60 flex items-center justify-between">
+                        <h3 class="text-xs font-mono uppercase tracking-wider text-zinc-300">1. Product Specification & Budget</h3>
+                        <span class="text-[11px] font-mono text-zinc-500">Domain-agnostic AI appraisal</span>
+                    </div>
+
+                    <div class="p-5 space-y-4">
+                        <div>
+                            <label for="topicInput" class="block text-[11px] font-mono uppercase text-zinc-400 mb-1.5">Product Specification & Requirements *</label>
+                            <textarea
+                                id="topicInput"
+                                name="topic"
+                                rows="5"
+                                required
+                                placeholder="Describe precisely what you are looking for, or enter an exact product/model name (e.g. Canon printer AX380 in working condition with power cable, or describe desired technical specifications, features, capacity, and condition)..."
+                                class="w-full px-3.5 py-2.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-100 leading-relaxed placeholder-zinc-500 focus:outline-none focus:border-zinc-500"
+                            ></textarea>
+                            <p class="mt-1.5 text-[11px] text-zinc-500">
+                                Write your full product description and mandatory requirements in one place. The AI will generate short, high-recall marketplace queries matching how different second-hand sellers title their ads.
+                            </p>
+                        </div>
+
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+                            <div>
+                                <label class="block text-[11px] font-mono uppercase text-zinc-400 mb-1.5">Target Price (EUR) *</label>
+                                <input type="number" name="target_price" step="0.5" min="1" value="50" required class="w-full px-3 py-2 rounded-md bg-zinc-950 border border-zinc-800 font-mono text-zinc-100 focus:outline-none focus:border-zinc-500">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-mono uppercase text-zinc-400 mb-1.5">AI Searches Count</label>
+                                <input type="number" name="sub_topics_count" min="1" max="15" placeholder="Auto (AI)" class="w-full px-3 py-2 rounded-md bg-zinc-950 border border-zinc-800 font-mono text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-zinc-500">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-mono uppercase text-zinc-400 mb-1.5">Max Ads / Query</label>
+                                <input type="number" name="limit" min="1" max="5000" placeholder="Unlimited" class="w-full px-3 py-2 rounded-md bg-zinc-950 border border-zinc-800 font-mono text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-zinc-500" title="Leave blank to crawl all available pages (up to server page cap)">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-mono uppercase text-zinc-400 mb-1.5">Cron (minutes)</label>
+                                <input type="number" name="interval" min="5" max="1440" value="30" class="w-full px-3 py-2 rounded-md bg-zinc-950 border border-zinc-800 font-mono text-zinc-100 focus:outline-none focus:border-zinc-500">
+                            </div>
+                        </div>
+
+                        <div class="pt-2 border-t border-zinc-800/70">
+                            <label class="inline-flex items-start gap-2.5 {{ vision_supported ? 'text-zinc-300 cursor-pointer' : 'text-zinc-500 opacity-60 cursor-not-allowed' }}">
+                                <input
+                                    type="checkbox"
+                                    name="enable_images"
+                                    value="1"
+                                    class="mt-0.5 rounded {{ not vision_supported ? 'opacity-50 cursor-not-allowed' : '' }}"
+                                    {{ not vision_supported ? 'disabled' : '' }}
+                                >
+                                <span>
+                                    <span class="font-medium">Enable Vision AI photo inspection</span>
+                                    {% if not vision_supported %}
+                                        <span class="block text-[10px] font-mono text-zinc-500">
+                                            Unavailable — configured model ({{ vision_model }}) does not support vision
+                                        </span>
+                                    {% endif %}
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+                </section>
+
+                {# Section 2: Second-Hand Providers Selector #}
+                <section class="rounded-lg border border-zinc-800 bg-zinc-900/50 overflow-hidden">
+                    <div class="px-5 py-3.5 border-b border-zinc-800 bg-zinc-950/60 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5">
+                            <h3 class="text-xs font-mono uppercase tracking-wider text-zinc-300">2. Second-Hand Marketplaces</h3>
+                            <span id="selectedProvidersBadge" class="px-2 py-0.5 rounded bg-zinc-900 border border-zinc-700 font-mono text-[10px] text-zinc-300">
+                                {{ selectable_providers|length }} / {{ selectable_providers|length }} active
+                            </span>
+                        </div>
+                        <div class="flex items-center gap-2 text-[11px] font-mono">
+                            <button type="button" id="selectAllProvidersBtn" class="px-2 py-1 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300">Select All</button>
+                            <button type="button" id="clearProvidersBtn" class="px-2 py-1 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400">Clear</button>
+                        </div>
+                    </div>
+
+                    <div class="p-5">
+                        <p class="text-[11px] text-zinc-500 mb-3">
+                            All providers below are strictly limited to second-hand, pre-owned, or refurbished listings (brand-new retail listings are excluded).
+                        </p>
+                        <div class="flex flex-wrap gap-2.5">
+                            {% for p in selectable_providers %}
+                                <label class="inline-flex items-center gap-2 px-3 py-2 rounded-md bg-zinc-950 border border-zinc-800 hover:border-zinc-600 font-mono uppercase text-[11px] text-zinc-200 cursor-pointer transition-colors">
+                                    <input type="checkbox" name="providers[]" value="{{ p }}" checked class="rounded provider-toggle-checkbox" data-provider="{{ p }}">
+                                    <span>{{ p }}</span>
+                                </label>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </section>
+
+                {# Section 3: Per-Provider Options Grid (DRY, driven by ListingProviderInterface::getOptionDefinitions()) #}
+                <section class="rounded-lg border border-zinc-800 bg-zinc-900/50 overflow-hidden">
+                    <div class="px-5 py-3.5 border-b border-zinc-800 bg-zinc-950/60 flex flex-wrap items-center justify-between gap-2">
+                        <h3 class="text-xs font-mono uppercase tracking-wider text-zinc-300">3. Per-Provider Filter & Search Options</h3>
+                        <div class="flex items-center gap-2 text-[11px] font-mono">
+                            <button type="button" id="expandAllOptionsBtn" class="px-2 py-1 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300">Expand All</button>
+                            <button type="button" id="collapseAllOptionsBtn" class="px-2 py-1 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400">Collapse All</button>
+                        </div>
+                    </div>
+
+                    <div class="p-5 grid grid-cols-1 xl:grid-cols-2 gap-4">
+                        {% for pName, definitions in provider_option_schemas %}
+                            <details open class="rounded-md border border-zinc-800 bg-zinc-950/70 overflow-hidden provider-options-panel" data-provider-panel="{{ pName }}">
+                                <summary class="px-3.5 py-2.5 cursor-pointer flex items-center justify-between text-[11px] font-mono uppercase tracking-wider text-zinc-200 bg-zinc-950 hover:bg-zinc-900 select-none">
+                                    <span>{{ pName }} Options</span>
+                                    <span class="text-[10px] text-zinc-500">{{ definitions|length }} settings</span>
+                                </summary>
+                                <input type="hidden" name="provider_options[{{ pName }}][_submitted]" value="1">
+                                <div class="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3.5 border-t border-zinc-800/80">
+                                    {% for opt in definitions %}
+                                        <div
+                                            class="space-y-1 {{ opt.type == 'checkbox' ? 'sm:col-span-2' : '' }}"
+                                            {% if opt.dependsOn %}data-depends-provider="{{ pName }}" data-depends-field="{{ opt.dependsOn }}"{% endif %}
+                                        >
+                                            {% if opt.type == 'checkbox' %}
+                                                <label class="inline-flex items-start gap-2 text-zinc-200 cursor-pointer">
+                                                    <input
+                                                        type="checkbox"
+                                                        name="provider_options[{{ pName }}][{{ opt.name }}]"
+                                                        value="1"
+                                                        {{ opt.default ? 'checked' : '' }}
+                                                        class="mt-0.5 rounded provider-dep-controller"
+                                                        data-provider="{{ pName }}"
+                                                        data-field="{{ opt.name }}"
+                                                    >
+                                                    <span>
+                                                        <span class="font-medium">{{ opt.label }}</span>
+                                                        {% if opt.help %}
+                                                            <span class="block text-[10px] text-zinc-500">{{ opt.help }}</span>
+                                                        {% endif %}
+                                                    </span>
+                                                </label>
+                                            {% elseif opt.type == 'select' %}
+                                                <label class="block text-[10px] font-mono uppercase text-zinc-400">{{ opt.label }}</label>
+                                                <select
+                                                    name="provider_options[{{ pName }}][{{ opt.name }}]"
+                                                    class="w-full px-2.5 py-1.5 rounded-md bg-zinc-900 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-zinc-500"
+                                                >
+                                                    {% for val, choiceLabel in opt.choices %}
+                                                        <option value="{{ val }}" {{ opt.default == val ? 'selected' : '' }}>{{ choiceLabel }}</option>
+                                                    {% endfor %}
+                                                </select>
+                                                {% if opt.help %}<p class="text-[10px] text-zinc-500">{{ opt.help }}</p>{% endif %}
+                                            {% elseif opt.type == 'number' %}
+                                                <label class="block text-[10px] font-mono uppercase text-zinc-400">{{ opt.label }}</label>
+                                                <input
+                                                    type="number"
+                                                    name="provider_options[{{ pName }}][{{ opt.name }}]"
+                                                    value="{{ opt.default }}"
+                                                    {% if opt.min is not null %}min="{{ opt.min }}"{% endif %}
+                                                    {% if opt.max is not null %}max="{{ opt.max }}"{% endif %}
+                                                    placeholder="{{ opt.placeholder ?? '' }}"
+                                                    class="w-full px-2.5 py-1.5 rounded-md bg-zinc-900 border border-zinc-800 font-mono text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-zinc-500"
+                                                >
+                                                {% if opt.help %}<p class="text-[10px] text-zinc-500">{{ opt.help }}</p>{% endif %}
+                                            {% else %}
+                                                <label class="block text-[10px] font-mono uppercase text-zinc-400">{{ opt.label }}</label>
+                                                <input
+                                                    type="text"
+                                                    name="provider_options[{{ pName }}][{{ opt.name }}]"
+                                                    value="{{ opt.default }}"
+                                                    placeholder="{{ opt.placeholder ?? '' }}"
+                                                    class="w-full px-2.5 py-1.5 rounded-md bg-zinc-900 border border-zinc-800 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-zinc-500"
+                                                >
+                                                {% if opt.help %}<p class="text-[10px] text-zinc-500">{{ opt.help }}</p>{% endif %}
+                                            {% endif %}
+                                        </div>
+                                    {% endfor %}
+                                </div>
+                            </details>
+                        {% endfor %}
+                    </div>
+                </section>
+
+                {# Submit Footer #}
+                <div class="flex items-center justify-end gap-3 pt-2">
+                    <a href="{{ path('app_dashboard') }}" class="px-4 py-2 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 font-medium transition-colors">
+                        Cancel
+                    </a>
+                    <button type="submit" class="px-5 py-2 rounded-md font-medium bg-zinc-100 hover:bg-white text-zinc-950 transition-colors">
+                        Start Search
+                    </button>
+                </div>
+            </form>
+        </div>
+    </main>
+</div>
+{% endblock %}
+
+{% block javascripts %}
+    <script>
+        (function () {
+            const checkboxes = Array.from(document.querySelectorAll('.provider-toggle-checkbox'));
+            const badge = document.getElementById('selectedProvidersBadge');
+
+            function syncProviderPanels() {
+                let activeCount = 0;
+                checkboxes.forEach(function (checkbox) {
+                    const provider = checkbox.dataset.provider;
+                    const panel = document.querySelector(`.provider-options-panel[data-provider-panel="${provider}"]`);
+                    const enabled = checkbox.checked;
+                    if (enabled) {
+                        activeCount += 1;
+                    }
+                    if (!panel) return;
+                    panel.classList.toggle('hidden', !enabled);
+                    panel.querySelectorAll('input, select, textarea').forEach(function (el) {
+                        el.disabled = !enabled;
+                    });
+                });
+                if (badge) {
+                    badge.textContent = `${activeCount} / ${checkboxes.length} active`;
+                }
+            }
+
+            function syncDependentFields() {
+                document.querySelectorAll('.provider-dep-controller').forEach(function (checkbox) {
+                    const provider = checkbox.dataset.provider;
+                    const field = checkbox.dataset.field;
+                    const visible = checkbox.checked;
+                    document.querySelectorAll(`[data-depends-provider="${provider}"][data-depends-field="${field}"]`).forEach(function (wrapper) {
+                        wrapper.classList.toggle('hidden', !visible);
+                    });
+                });
+            }
+
+            checkboxes.forEach(function (checkbox) {
+                checkbox.addEventListener('change', function () {
+                    syncProviderPanels();
+                    syncDependentFields();
+                });
+            });
+
+            document.querySelectorAll('.provider-dep-controller').forEach(function (checkbox) {
+                checkbox.addEventListener('change', syncDependentFields);
+            });
+
+            const selectAllBtn = document.getElementById('selectAllProvidersBtn');
+            if (selectAllBtn) {
+                selectAllBtn.addEventListener('click', function () {
+                    checkboxes.forEach(cb => { cb.checked = true; });
+                    syncProviderPanels();
+                    syncDependentFields();
+                });
+            }
+
+            const clearBtn = document.getElementById('clearProvidersBtn');
+            if (clearBtn) {
+                clearBtn.addEventListener('click', function () {
+                    checkboxes.forEach(cb => { cb.checked = false; });
+                    syncProviderPanels();
+                    syncDependentFields();
+                });
+            }
+
+            const expandBtn = document.getElementById('expandAllOptionsBtn');
+            if (expandBtn) {
+                expandBtn.addEventListener('click', function () {
+                    document.querySelectorAll('.provider-options-panel').forEach(el => { el.open = true; });
+                });
+            }
+
+            const collapseBtn = document.getElementById('collapseAllOptionsBtn');
+            if (collapseBtn) {
+                collapseBtn.addEventListener('click', function () {
+                    document.querySelectorAll('.provider-options-panel').forEach(el => { el.open = false; });
+                });
+            }
+
+            syncProviderPanels();
+            syncDependentFields();
+        })();
+    </script>
+{% endblock %}

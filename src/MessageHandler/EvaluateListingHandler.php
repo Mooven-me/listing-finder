@@ -140,23 +140,13 @@ class EvaluateListingHandler
         $currentDesc = trim((string) ($listing->getDescription() ?? ''));
         $providerName = strtolower($listing->getProvider());
 
-        $needsDetailFetch = match ($providerName) {
-            'leboncoin' => '' === $currentDesc,
-            'vinted' => '' === $currentDesc || (!str_contains($currentDesc, "\n") && !str_contains($currentDesc, '[Listing details checked')),
-            default => false,
-        };
-
-        if (!$needsDetailFetch) {
-            return false;
-        }
-
         try {
             $provider = $this->providerRegistry->get($providerName);
         } catch (\InvalidArgumentException) {
             return false;
         }
 
-        if (!$provider instanceof AbstractHttpListingProvider) {
+        if (!$provider instanceof AbstractHttpListingProvider || !$provider->requiresDetailEnrichment($currentDesc)) {
             return false;
         }
 
@@ -170,7 +160,7 @@ class EvaluateListingHandler
         }
 
         $enrichedDescription = $details->formatEnrichedDescription($listing->getDescription());
-        if ('vinted' === $providerName && !str_contains($enrichedDescription, "\n") && !str_contains($enrichedDescription, '[Listing details checked')) {
+        if ($provider->requiresDetailEnrichment($enrichedDescription) && !str_contains($enrichedDescription, '[Listing details checked')) {
             $enrichedDescription .= "\n[Listing details checked]";
         }
 

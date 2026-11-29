@@ -12,7 +12,7 @@ Rather than sending raw marketplace pages into a single monolithic prompt, Listi
 flowchart TD
     UserSpec["Buyer Product Specification & Target Budget (EUR)"] --> TopicAgent["Stage 0: TopicExpansionAgent<br/>Core-Noun Extraction & Short Strict-AND Queries"]
     TopicAgent --> Dispatcher["SearchDispatcherService & Recurring Symfony Scheduler"]
-    Dispatcher --> Providers["Marketplace Providers (LeBonCoin, Vinted, BackMarket)<br/>Polite Pacing & 15-Min Anti-Bot Circuit Breaker"]
+    Dispatcher --> Providers["Second-Hand Providers (LeBonCoin, Vinted, BackMarket, eBay, Wallapop, ParuVendu, Label Emmaüs, Cash Converters, 2ememain)<br/>Strict Non-New Locks, Polite Pacing & 15-Min Anti-Bot Circuit Breaker"]
     Providers --> LockDedup["PostgreSQL Upsert & Symfony Lock Deduplication"]
     LockDedup --> Stage1["Stage 1: Core-Product Gatekeeper (Pre-Scrape Filter)<br/>1. Zero-LLM Multilingual Accessory Guard<br/>2. Compact LLM Product-Type Check"]
     Stage1 -- "Accessory / Wrong Category" --> FastReject["Immediate POOR Rejection (<= 10/100)<br/>Skips Detail Scraping & SearXNG"]
@@ -61,7 +61,7 @@ Listings that pass Stage 1 are enriched before final scoring:
 
 To prevent IP blocks from marketplace anti-bot protections (such as DataDome on LeBonCoin):
 
-- **Polite Outbound Pacing**: Enforces minimum delays between requests (`2500ms` for LeBonCoin, `1000ms` for Vinted, `2000ms` for SearXNG).
+- **Polite Outbound Pacing**: Enforces minimum delays between requests (`2500ms` for LeBonCoin, `2000ms` for BackMarket and SearXNG, `1500ms` for eBay, Wallapop, ParuVendu, Label Emmaüs, Cash Converters, and 2ememain, `1000ms` for Vinted).
 - **15-Minute Cooldown Circuit Breaker**: Upon receiving HTTP `403` or `429`, `ProviderHealthService` pauses all requests to that provider for 15 minutes and displays an active cooldown banner in the dashboard.
 - **Single-Replica Worker**: Production deployments keep the background worker at `1` replica to avoid parallel IP bursts.
 

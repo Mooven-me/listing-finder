@@ -6,9 +6,9 @@ This guide explains how to create and tune product searches, filter and manage d
 
 ## 1. Creating a Search Request
 
-Click **+ New** in the top-left sidebar of the dashboard to open the **New Search Request** modal.
+Click **+ New** in the top-left sidebar of the dashboard to open the dedicated **New Search Request** page (`/search/new`).
 
-![New Search Request Modal](listing-finder_creation_screen.png)
+![New Search Request Page](listing-finder_creation_screen.png)
 
 ### Writing Your Product Specification
 
@@ -31,15 +31,15 @@ The **Product Specification & Requirements** field is used both to generate mark
 
 ---
 
-## 2. Marketplace Provider Options
+## 2. Second-Hand Marketplace Provider Options
 
-Selecting **LEBONCOIN**, **VINTED**, or **BACKMARKET** reveals each marketplace's filter settings.
+All 9 marketplaces in Listing Finder are strictly restricted to **second-hand, pre-owned, or refurbished** items (brand-new retail listings are excluded). Selecting any provider on `/search/new` reveals its dedicated filter panel:
 
 ### LeBonCoin Options
 
 | Setting | Default | Description |
 | :--- | :--- | :--- |
-| **Search Ranking** (`sort`) | `Relevance` | Native LeBonCoin relevance (`relevance`), `Newest First` (`time`), or `Price: Low to High` (`price_asc`). |
+| **Search Ranking** (`sort`) | `Relevance` | Native LeBonCoin relevance (`relevance`), `Newest First` (`newest`), or `Price: Low to High` (`price_asc`). |
 | **Allow Nationwide Shipping** (`allow_shipping`) | Checked | Includes ads offering parcel shipping across France (`mondial_relay`, `colissimo`, `chronopost`, `shop2shop`, `relais_colis`). |
 | **Allow Near Me (Local Pickup)** (`allow_near_me`) | Unchecked | Enables local search around a French city or postal code. |
 | **Location** (`location`) | *(empty)* | French city or postal code (e.g. `Lyon`, `Vannes`, `75001`), geocoded via `api-adresse.data.gouv.fr`. |
@@ -59,6 +59,35 @@ Selecting **LEBONCOIN**, **VINTED**, or **BACKMARKET** reveals each marketplace'
 | **Minimum Condition** (`min_condition`) | `All Conditions` | `All Conditions` (`all`), `Good or Better` (`good_plus`), `Very Good or Better` (`very_good_plus`), or `New Only` (`new_only`). |
 | **Exclude Sold / Reserved Ads** (`exclude_sold`) | Checked | Skips closed, reserved, or unbuyable items. |
 | **Min Price (EUR)** (`min_price`) | *(empty)* | Filters out listings priced below this floor. |
+
+### BackMarket Options (100% Refurbished)
+
+| Setting | Default | Description |
+| :--- | :--- | :--- |
+| **Search Ranking** (`sort`) | `Relevance` | `Relevance` (`relevance`), `Price: Low to High` (`price_asc`), or `Price: High to Low` (`price_desc`). |
+| **Refurbished Cosmetic Grade** (`grade`) | `All Refurbished Grades` | `All` (`all`), `Parfait état (Mint) Only` (`mint`), or `Très bon état or Better` (`good_plus`). |
+| **Exclude Out-of-Stock Offers** (`exclude_sold`) | Checked | Skips refurbished listings marked `OutOfStock` / `SoldOut`. |
+| **Min Price (EUR)** (`min_price`) | *(empty)* | Filters out low-price accessories. |
+
+### eBay France Options (Strictly Used / Refurbished)
+
+| Setting | Default | Description |
+| :--- | :--- | :--- |
+| **Search Ranking** (`sort`) | `Best Match` | `Best Match` (`relevance`), `Newly Listed` (`newest`), or `Price + Shipping: Lowest First` (`price_asc`). |
+| **Listing Format** (`listing_format`) | `Buy It Now Only` | Defaults to fixed-price (`buy_it_now`) so 1 EUR active auction bids don't skew target-price scoring; switch to `all` to include auctions. |
+| **Second-Hand Condition Lock** (`condition_scope`) | `Used & Refurbished` | Locked to `all_second_hand`, `used_only`, or `refurbished_only` — brand-new (`Neuf`) retail items are never fetched. |
+| **Include For Parts / Not Working** (`include_for_parts`) | Unchecked | Optionally includes eBay condition `7000` (defective / for parts). |
+| **Item Location** (`location_scope`) | `European Union` | `European Union` (`eu`), `France Only` (`france`), or `Worldwide` (`worldwide`). |
+| **Exclude Ended / Sold Listings** (`exclude_sold`) | Checked | Skips ended or out-of-stock listings. |
+| **Min Price (EUR)** (`min_price`) | *(empty)* | Minimum EUR price floor (`_udlo`). |
+
+### Wallapop, ParuVendu Mon Débarras, Label Emmaüs, Cash Converters & 2ememain Options
+
+- **Wallapop (`wallapop`)**: `sort`, `shippable_only` (default checked), `location` (geocoded via `api-adresse.data.gouv.fr`), `radius_km`, `exclude_sold`, `min_price`.
+- **ParuVendu Mon Débarras (`paruvendu`)**: `sort`, `owner_type` (`private` default), `location` (postal code/department), `radius_km`, `exclude_sold`, `min_price`.
+- **Label Emmaüs (`labelemmaus`)**: `sort`, `condition_filter` (`all`, `very_good_plus`, `refurbished`), `exclude_sold`, `min_price`.
+- **Cash Converters (`cashconverters`)**: `sort`, `min_condition` (`all`, `very_good_plus`, `good_plus`), `exclude_sold`, `min_price`.
+- **2ememain (`2ememain`)**: `sort`, `owner_type` (`private` default), `allow_shipping` (default checked), `exclude_sold`, `min_price` (strictly locked to `used`/`refurbished`).
 
 ---
 

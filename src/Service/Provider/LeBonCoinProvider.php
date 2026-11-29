@@ -35,7 +35,7 @@ class LeBonCoinProvider extends AbstractHttpListingProvider
         bool $fallbackToMock = true,
         #[Autowire(env: 'int:LISTING_PROVIDER_MAX_UNLIMITED_PAGES')]
         int $maxUnlimitedPages = 15,
-        private readonly ?ProviderHealthService $providerHealth = null,
+        ?ProviderHealthService $providerHealth = null,
     ) {
         parent::__construct(
             $httpClient,
@@ -44,12 +44,18 @@ class LeBonCoinProvider extends AbstractHttpListingProvider
             $decoder,
             $fallbackToMock,
             $maxUnlimitedPages,
+            $providerHealth,
         );
     }
 
     public function getName(): string
     {
         return 'leboncoin';
+    }
+
+    public function requiresDetailEnrichment(string $currentDescription): bool
+    {
+        return '' === trim($currentDescription);
     }
 
     public function fetchListingDetails(string $url): ?ListingDetailsDto

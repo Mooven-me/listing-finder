@@ -35,7 +35,7 @@ final class DashboardControllerTest extends WebTestCase
             targetPrice: 50.0,
             enableImages: false,
             userRequirements: 'Power cable included',
-            enabledProviders: ['leboncoin', 'vinted'],
+            enabledProviders: ['leboncoin', 'vinted', 'backmarket', 'ebay'],
             providerOptions: [
                 'leboncoin' => [
                     'sort' => 'relevance',
@@ -120,21 +120,21 @@ final class DashboardControllerTest extends WebTestCase
 
         $searchId = (int) $searchRequest->getId();
 
-        // 1. Default dashboard view (By Category)
-        $client->request('GET', '/?search='.$searchId);
+        // 1. Default dashboard view (By Category) links to dedicated /search/new page & dynamic provider filter bar
+        $dashboardCrawler = $client->request('GET', '/?search='.$searchId);
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('h2', 'canon printer ax380 test');
+        self::assertCount(0, $dashboardCrawler->filter('#newSearchModal'));
+        self::assertGreaterThan(0, $dashboardCrawler->filter('a[href="/search/new"]')->count());
         $content = (string) $client->getResponse()->getContent();
         self::assertStringContainsString('Canon Printer AX380 Parfait Etat', $content);
         self::assertStringContainsString('Canon Pixma AX380 Wi-Fi Printer', $content);
         self::assertStringContainsString('Excellent Canon AX380 printer deal 30% below target price.', $content);
         self::assertStringContainsString('Unlimited (All pages)', $content);
         self::assertStringContainsString('near:Lyon (30km)', $content);
-        self::assertStringContainsString('leboncoin Options', $content);
-        self::assertStringContainsString('vinted Options', $content);
-        self::assertStringContainsString('Max Ads / Query', $content);
-        // Vision checkbox is greyed out / disabled when model does not support vision
-        self::assertStringContainsString('does not support vision', $content);
+        // Toolbar provider filter dynamically renders all enabled providers on the active search
+        self::assertStringContainsString('provider=backmarket', $content);
+        self::assertStringContainsString('provider=ebay', $content);
 
         // 2. Filter by single category (must_buy)
         $mustBuyCrawler = $client->request('GET', sprintf('/?search=%d&category=must_buy', $searchId));
@@ -204,10 +204,17 @@ final class DashboardControllerTest extends WebTestCase
         self::assertSame('completed', $emptyStatus['status']);
         self::assertSame(0, $emptyStatus['total_ads']);
 
-        // 6. Submitting New Search Request form (POST /search/new) expands sub-topics before persisting and creates CronTask
-        $crawler = $client->request('GET', '/');
+        // 6. Dedicated New Search Request page (GET /search/new + POST /search/new) renders all 9 providers & options
+        $crawler = $client->request('GET', '/search/new');
         self::assertResponseIsSuccessful();
-        $form = $crawler->filter('#newSearchModal form')->form([
+        $newSearchHtml = (string) $client->getResponse()->getContent();
+        self::assertStringContainsString('Max Ads / Query', $newSearchHtml);
+        self::assertStringContainsString('does not support vision', $newSearchHtml);
+        foreach (['leboncoin', 'vinted', 'backmarket', 'ebay', 'wallapop', 'paruvendu', 'labelemmaus', 'cashconverters', '2ememain'] as $providerKey) {
+            self::assertStringContainsString($providerKey.' Options', $newSearchHtml);
+        }
+
+        $form = $crawler->filter('#newSearchForm')->form([
             'topic' => 'une carte wifi pcie',
             'target_price' => '35',
             'interval' => '30',
@@ -222,5 +229,9 @@ final class DashboardControllerTest extends WebTestCase
         self::assertSame(SearchStatus::Processing, $createdSearch->getStatus());
         self::assertNotEmpty($createdSearch->getGeneratedSubTopics());
         self::assertNotNull($createdSearch->getCronTask());
+        self::assertContains('ebay', $createdSearch->getEnabledProviders());
+        self::assertContains('2ememain', $createdSearch->getEnabledProviders());
+        self::assertArrayHasKey('ebay', $createdSearch->getProviderOptions());
+        self::assertArrayHasKey('backmarket', $createdSearch->getProviderOptions());
     }
 }

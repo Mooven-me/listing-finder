@@ -25,7 +25,7 @@ data:
   AI_MIN_REQUEST_INTERVAL_MS: "9000"
   SEARXNG_BASE_URL: "http://searxng:8080"
   SEARXNG_TIMEOUT: "8"
-  LISTING_PROVIDERS_ENABLED: "leboncoin,vinted,backmarket"
+  LISTING_PROVIDERS_ENABLED: "leboncoin,vinted,backmarket,ebay,wallapop,paruvendu,labelemmaus,cashconverters,2ememain"
   LISTING_PROVIDER_FALLBACK_TO_MOCK: "false"
   LISTING_PROVIDER_MAX_UNLIMITED_PAGES: "5"
   MERCURE_URL: "http://listing-finder-web/.well-known/mercure"
