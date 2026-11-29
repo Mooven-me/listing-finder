@@ -30,7 +30,7 @@ class VintedProvider extends AbstractHttpListingProvider
         bool $fallbackToMock = true,
         #[Autowire(env: 'int:LISTING_PROVIDER_MAX_UNLIMITED_PAGES')]
         int $maxUnlimitedPages = 15,
-        private readonly ?ProviderHealthService $providerHealth = null,
+        ?ProviderHealthService $providerHealth = null,
     ) {
         parent::__construct(
             $httpClient,
@@ -39,12 +39,20 @@ class VintedProvider extends AbstractHttpListingProvider
             $decoder,
             $fallbackToMock,
             $maxUnlimitedPages,
+            $providerHealth,
         );
     }
 
     public function getName(): string
     {
         return 'vinted';
+    }
+
+    public function requiresDetailEnrichment(string $currentDescription): bool
+    {
+        $trimmed = trim($currentDescription);
+
+        return '' === $trimmed || (!str_contains($trimmed, "\n") && !str_contains($trimmed, '[Listing details checked'));
     }
 
     public function fetchListingDetails(string $url): ?ListingDetailsDto

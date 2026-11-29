@@ -129,7 +129,7 @@ This launches four containers:
 | `AI_NUM_CTX` | `8192` | Ollama runtime context window size (`options.num_ctx`). |
 | `SEARXNG_BASE_URL` | `http://searxng:8080` | Internal SearXNG URL for model datasheet verification (leave empty to disable). |
 | `SEARXNG_TIMEOUT` | `8` | HTTP timeout in seconds for SearXNG queries. |
-| `LISTING_PROVIDERS_ENABLED` | `leboncoin,vinted,backmarket,mock` | Comma-separated list of active marketplace providers. |
+| `LISTING_PROVIDERS_ENABLED` | `leboncoin,vinted,backmarket,ebay,wallapop,paruvendu,labelemmaus,cashconverters,2ememain,mock` | Comma-separated list of active second-hand marketplace providers. |
 | `LISTING_PROVIDER_FALLBACK_TO_MOCK` | `true` (dev) / `false` (prod) | Whether network errors fall back to synthetic fixture listings. |
 | `LISTING_PROVIDER_MAX_UNLIMITED_PAGES` | `15` (dev) / `5` (k8s prod) | Maximum pages crawled per query when `Max Ads / Query` is set to `Unlimited`. |
 

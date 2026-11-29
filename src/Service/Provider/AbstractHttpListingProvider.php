@@ -23,6 +23,7 @@ abstract class AbstractHttpListingProvider implements ListingProviderInterface
         protected bool $fallbackToMock = true,
         #[Autowire(env: 'int:LISTING_PROVIDER_MAX_UNLIMITED_PAGES')]
         protected int $maxUnlimitedPages = 15,
+        protected readonly ?ProviderHealthService $providerHealth = null,
     ) {
     }
 
@@ -32,6 +33,15 @@ abstract class AbstractHttpListingProvider implements ListingProviderInterface
     public function getOptionDefinitions(): array
     {
         return [];
+    }
+
+    /**
+     * Whether EvaluateListingHandler should fetch the individual listing detail page
+     * before Stage-2 AI evaluation given the currently stored description.
+     */
+    public function requiresDetailEnrichment(string $currentDescription): bool
+    {
+        return false;
     }
 
     /**
@@ -117,6 +127,80 @@ abstract class AbstractHttpListingProvider implements ListingProviderInterface
         }
 
         return min($neededPages, $safeUnlimited);
+    }
+
+    /**
+     * Detects common anti-bot / CAPTCHA challenge pages when expected content markers are missing.
+     * Providers must never attempt to solve or bypass challenges; instead they immediately trip
+     * a cooldown in ProviderHealthService and return cleanly.
+     *
+     * @param list<string> $expectedMarkers
+     */
+    protected function isAntiBotChallengeHtml(string $html, array $expectedMarkers = []): bool
+    {
+        foreach ($expectedMarkers as $marker) {
+            if ('' !== $marker && str_contains($html, $marker)) {
+                return false;
+            }
+        }
+
+        $lower = strtolower($html);
+        foreach ([
+            'datadome',
+            'cf-chl',
+            'cf-turnstile',
+            'just a moment...',
+            '/splashui/challenge',
+            'pardon our interruption',
+            'g-recaptcha',
+            'hcaptcha',
+            'captcha-delivery.com',
+        ] as $signature) {
+            if (str_contains($lower, $signature)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Parses French/European price strings such as "1 249,90 €", "1.249,90 EUR", "45,00 €", or "39.99".
+     */
+    protected function parseEuroPrice(string $raw): float
+    {
+        $normalized = str_replace(["\u{00A0}", "\u{202F}", ' '], '', trim($raw));
+        if (1 !== preg_match('/(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)/', $normalized, $match)) {
+            return 0.0;
+        }
+
+        $num = $match[1];
+        $lastComma = strrpos($num, ',');
+        $lastDot = strrpos($num, '.');
+
+        if (false !== $lastComma && false !== $lastDot) {
+            if ($lastComma > $lastDot) {
+                // European format: 1.249,90
+                $num = str_replace('.', '', $num);
+                $num = str_replace(',', '.', $num);
+            } else {
+                // US format: 1,249.90
+                $num = str_replace(',', '', $num);
+            }
+        } elseif (false !== $lastComma) {
+            // If exactly 3 digits after comma and no decimals (e.g. 1,250), treat as thousands separator
+            if (1 === preg_match('/^\d{1,3}(?:,\d{3})+$/', $num)) {
+                $num = str_replace(',', '', $num);
+            } else {
+                $num = str_replace(',', '.', $num);
+            }
+        } elseif (false !== $lastDot && 1 === preg_match('/^\d{1,3}(?:\.\d{3})+$/', $num)) {
+            $num = str_replace('.', '', $num);
+        }
+
+        $value = (float) $num;
+
+        return $value > 0.0 ? round($value, 2) : 0.0;
     }
 
     private function castBool(mixed $value, bool $default): bool

@@ -24,6 +24,8 @@ final class TopicExpansionAgent
     /** @var list<string> */
     private const FORBIDDEN_META_WORDS = [
         'leboncoin', 'vinted', 'backmarket', 'ebay', 'amazon',
+        'wallapop', 'paruvendu', 'emmaus', 'labelemmaus', 'cashconverters', 'easycash', '2ememain', 'deuxiememain', 'rakuten',
+        'occasion', 'reconditionne', 'reconditionné',
         'specification', 'specifications', 'spec', 'specs', 'requirement', 'requirements',
         'review', 'reviews', 'seller', 'sellers', 'buyer',
         'condition', 'included', 'second-hand', 'secondhand',

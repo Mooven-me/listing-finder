@@ -110,8 +110,22 @@ class DashboardController extends AbstractController
             'filtered_evaluations' => $pagination['items'],
             'grouped_evaluations' => $groupedEvaluations,
             'available_providers' => $this->providerRegistry->getAvailableProviderNames(),
+            'selectable_providers' => $this->providerRegistry->getSelectableProviderNames(),
             'provider_option_schemas' => $this->providerRegistry->getOptionSchemas(),
             'provider_health' => null !== $activeSearch ? $this->providerHealth->getActiveBlocks($activeSearch->getEnabledProviders()) : [],
+            'vision_supported' => $this->llmClient->supportsVision(),
+            'vision_model' => $this->llmClient->getVisionModelName(),
+        ]);
+    }
+
+    #[Route('/search/new', name: 'app_dashboard_search_new_form', methods: ['GET'])]
+    public function newSearchForm(): Response
+    {
+        return $this->render('dashboard/new_search.html.twig', [
+            'global_stats' => $this->analyticsService->getGlobalStats(),
+            'searches_summaries' => $this->analyticsService->getSearchesSummaries(),
+            'selectable_providers' => $this->providerRegistry->getSelectableProviderNames(),
+            'provider_option_schemas' => $this->providerRegistry->getOptionSchemas(),
             'vision_supported' => $this->llmClient->supportsVision(),
             'vision_model' => $this->llmClient->getVisionModelName(),
         ]);
@@ -175,7 +189,7 @@ class DashboardController extends AbstractController
         if (!$this->isCsrfTokenValid('dashboard_new_search', (string) $request->request->get('_token'))) {
             $this->addFlash('error', 'Invalid CSRF token. Please try again.');
 
-            return $this->redirectToRoute('app_dashboard');
+            return $this->redirectToRoute('app_dashboard_search_new_form');
         }
 
         $rawProviders = $request->request->all('providers');
@@ -185,7 +199,7 @@ class DashboardController extends AbstractController
         )));
 
         if ([] === $providers) {
-            $providers = ['leboncoin', 'vinted', 'backmarket'];
+            $providers = $this->providerRegistry->getSelectableProviderNames();
         }
 
         $rawSpecification = trim((string) $request->request->get('topic', ''));
@@ -222,7 +236,7 @@ class DashboardController extends AbstractController
         if (\count($violations) > 0) {
             $this->addFlash('error', (string) $violations->get(0)->getMessage());
 
-            return $this->redirectToRoute('app_dashboard');
+            return $this->redirectToRoute('app_dashboard_search_new_form');
         }
 
         try {
@@ -230,7 +244,7 @@ class DashboardController extends AbstractController
         } catch (\InvalidArgumentException $e) {
             $this->addFlash('error', $e->getMessage());
 
-            return $this->redirectToRoute('app_dashboard');
+            return $this->redirectToRoute('app_dashboard_search_new_form');
         }
 
         $providerNames = array_map(static fn ($p): string => $p->getName(), $resolvedProviders);

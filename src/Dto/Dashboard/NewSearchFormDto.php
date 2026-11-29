@@ -26,7 +26,7 @@ final readonly class NewSearchFormDto
         #[Assert\Range(min: 5, max: 1440)]
         public int $intervalMinutes = 30,
         #[Assert\Count(min: 1)]
-        public array $providers = ['leboncoin', 'vinted', 'backmarket'],
+        public array $providers = ['leboncoin', 'vinted', 'backmarket', 'ebay', 'wallapop', 'paruvendu', 'labelemmaus', 'cashconverters', '2ememain'],
         public array $providerOptions = [],
     ) {
     }

@@ -41,7 +41,7 @@ class SearchStartCommand extends Command
             ->addOption('price', 'p', InputOption::VALUE_REQUIRED, 'Target price in EUR', '100')
             ->addOption('sub-topics', 's', InputOption::VALUE_REQUIRED, 'Number of AI search queries/titles to generate (1-15, or omit for Auto)')
             ->addOption('with-images', null, InputOption::VALUE_NONE, 'Enable AI image inspection for fetched listings')
-            ->addOption('providers', null, InputOption::VALUE_REQUIRED, 'Comma-separated list of providers (leboncoin,vinted,backmarket,mock)')
+            ->addOption('providers', null, InputOption::VALUE_REQUIRED, 'Comma-separated list of providers (leboncoin,vinted,backmarket,ebay,wallapop,paruvendu,labelemmaus,cashconverters,2ememain,mock)')
             ->addOption('provider-option', 'o', InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Per-provider option as provider.key=value (e.g. -o leboncoin.allow_shipping=1 -o leboncoin.allow_near_me=1 -o leboncoin.location=Lyon)')
             ->addOption('requirements', 'r', InputOption::VALUE_REQUIRED, 'Additional user requirements (merged into specification)')
             ->addOption('limit', 'l', InputOption::VALUE_REQUIRED, 'Max listings fetched per query per provider (0 = unlimited / all pages)', '25')

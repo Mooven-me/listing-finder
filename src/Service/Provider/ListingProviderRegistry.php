@@ -10,6 +10,19 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 
 class ListingProviderRegistry
 {
+    /** @var list<string> */
+    private const PREFERRED_ORDER = [
+        'leboncoin',
+        'vinted',
+        'backmarket',
+        'ebay',
+        'wallapop',
+        'paruvendu',
+        'labelemmaus',
+        'cashconverters',
+        '2ememain',
+    ];
+
     /** @var array<string, ListingProviderInterface> */
     private array $providersByName = [];
 
@@ -20,7 +33,7 @@ class ListingProviderRegistry
         #[AutowireIterator('app.listing_provider')]
         iterable $providers,
         #[Autowire(env: 'LISTING_PROVIDERS_ENABLED')]
-        private readonly string $defaultEnabledProviders = 'leboncoin,vinted,backmarket,mock',
+        private readonly string $defaultEnabledProviders = 'leboncoin,vinted,backmarket,ebay,wallapop,paruvendu,labelemmaus,cashconverters,2ememain,mock',
     ) {
         foreach ($providers as $provider) {
             $this->providersByName[strtolower($provider->getName())] = $provider;
@@ -66,7 +79,34 @@ class ListingProviderRegistry
     }
 
     /**
-     * Returns declared option schemas keyed by provider name.
+     * Returns all real selectable provider names (excluding 'mock') in a stable display order.
+     *
+     * @return list<string>
+     */
+    public function getSelectableProviderNames(): array
+    {
+        $selectable = [];
+
+        foreach (self::PREFERRED_ORDER as $preferred) {
+            if (isset($this->providersByName[$preferred])) {
+                $selectable[] = $preferred;
+            }
+        }
+
+        $extras = [];
+        foreach (array_keys($this->providersByName) as $name) {
+            if ('mock' === $name || \in_array($name, $selectable, true)) {
+                continue;
+            }
+            $extras[] = $name;
+        }
+        sort($extras);
+
+        return array_merge($selectable, $extras);
+    }
+
+    /**
+     * Returns declared option schemas keyed by provider name (ordered consistently).
      *
      * @return array<string, list<ProviderOptionDefinition>>
      */
@@ -74,7 +114,17 @@ class ListingProviderRegistry
     {
         $schemas = [];
 
+        foreach ($this->getSelectableProviderNames() as $name) {
+            $definitions = $this->providersByName[$name]->getOptionDefinitions();
+            if ([] !== $definitions) {
+                $schemas[$name] = $definitions;
+            }
+        }
+
         foreach ($this->providersByName as $name => $provider) {
+            if (isset($schemas[$name])) {
+                continue;
+            }
             $definitions = $provider->getOptionDefinitions();
             if ([] !== $definitions) {
                 $schemas[$name] = $definitions;

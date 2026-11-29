@@ -1,6 +1,6 @@
 # Listing Finder
 
-**Listing Finder** is a self-hosted AI deal radar for second-hand and refurbished marketplaces (**LeBonCoin**, **Vinted**, **BackMarket**).
+**Listing Finder** is a self-hosted AI deal radar exclusively for second-hand and refurbished marketplaces (**LeBonCoin**, **Vinted**, **BackMarket**, **eBay France Occasion/Reconditionné**, **Wallapop**, **ParuVendu Mon Débarras**, **Label Emmaüs**, **Cash Converters**, and **2ememain**).
 
 Describe **any product** you are looking for in plain language—from an exact model name to a multi-sentence technical specification—set your target price in EUR, and Listing Finder continuously searches the marketplaces, verifies technical specifications, scores every ad from `0` to `100`, and highlights the best deals.
 
@@ -95,5 +95,5 @@ Visit **[https://localhost](https://localhost)** (or `http://localhost`) in your
 Detailed guides are available in the [`docs/`](docs/) directory:
 
 - **[Installation & Deployment Guide](docs/installation.md)** — Full setup instructions, local Ollama vs. cloud API configuration, environment variables reference, production Docker Compose, and Kubernetes (`k3s` + Traefik) deployment.
-- **[User Guide & CLI Reference](docs/usage.md)** — Writing product specifications, LeBonCoin & Vinted options, dashboard analytics, recurring cron monitoring, availability checks, and Symfony CLI commands.
+- **[User Guide & CLI Reference](docs/usage.md)** — Writing product specifications, dedicated `/search/new` page, per-provider options for all 9 second-hand marketplaces, dashboard analytics, recurring cron monitoring, availability checks, and Symfony CLI commands.
 - **[AI Pipeline & Architecture](docs/architecture.md)** — How the multi-stage AI pipeline works (topic expansion, pre-scrape gatekeeper, SearXNG datasheet RAG, strict calibration guardrails, anti-bot pacing) and local GPU VRAM sizing recommendations.
