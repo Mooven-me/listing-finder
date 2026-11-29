@@ -89,6 +89,48 @@ final class DeuxiemeMainProviderTest extends TestCase
         self::assertSame('https://www.2ememain.be/v/informatique/gpu-rtx-4060-ti-m2155001122', $results[0]->url);
     }
 
+    public function testUsesCanonicalLowercasePlusSlugForMultiPageCrawling(): void
+    {
+        $capturedUrls = [];
+        $makePage = static function (int $start): string {
+            $listings = [];
+            for ($i = $start; $i < $start + 15; ++$i) {
+                $listings[] = [
+                    'itemId' => 'm'.$i,
+                    'title' => 'PSU Modulaire #'.$i,
+                    'priceInfo' => ['priceCents' => 5000, 'priceType' => 'FIXED'],
+                    'vipUrl' => '/v/informatique/psu-'.$i,
+                    'reserved' => false,
+                ];
+            }
+
+            return sprintf(
+                '<!doctype html><html><body><script id="__NEXT_DATA__" type="application/json">%s</script></body></html>',
+                (string) json_encode(['props' => ['pageProps' => ['searchRequestAndResponse' => ['listings' => $listings]]]]),
+            );
+        };
+
+        $httpClient = new MockHttpClient(function (string $method, string $url) use (&$capturedUrls, $makePage): MockResponse {
+            $capturedUrls[] = $url;
+            if (1 === \count($capturedUrls)) {
+                return new MockResponse($makePage(1));
+            }
+
+            return new MockResponse(sprintf(
+                '<!doctype html><html><body><script id="__NEXT_DATA__" type="application/json">%s</script></body></html>',
+                (string) json_encode(['props' => ['pageProps' => ['searchRequestAndResponse' => ['listings' => []]]]]),
+            ));
+        });
+
+        $provider = $this->createProvider($httpClient);
+        $results = $provider->search("Bloc d'alimentation 1000W", 75.0, null, []);
+
+        self::assertCount(2, $capturedUrls);
+        self::assertStringContainsString("/q/bloc+d'alimentation+1000w/?", $capturedUrls[0]);
+        self::assertStringContainsString("/q/bloc+d'alimentation+1000w/p/2/?", $capturedUrls[1]);
+        self::assertCount(15, $results);
+    }
+
     public function testFetchListingDetailsAndCooldown(): void
     {
         $detailPayload = [

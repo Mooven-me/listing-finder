@@ -79,6 +79,54 @@ final class CashConvertersProviderTest extends TestCase
         self::assertSame('https://www.cashconverters.fr/bricolage/perceuse-makita-cc-5501', $results[0]->url);
     }
 
+    public function testDiscoversAlgoliaWrapperDataAttributesAndParsesLiveHitSchema(): void
+    {
+        $captured = [];
+        $searchPageHtml = '<!doctype html><html><body><section class="results-section" algolia-wrapper="alimentation" data-application-id="ENDBC5DX1G" data-api-admin-key="51eaaa4c470d8b1543b5d4de450896a2" data-index-name="cce_aws_prod_fr"></section></body></html>';
+        $algoliaResponse = (string) json_encode([
+            'nbPages' => 1,
+            'hits' => [
+                [
+                    'objectID' => 'TRADEINVADERS-299000C',
+                    'label' => 'Alimentation secteur 650W',
+                    'slug' => 'alimentation-secteur-650w-25429312',
+                    'price' => 29.99,
+                    'nbOffer' => 1,
+                    'image1' => 'https://assets.cashconverters.fr/TRADEINVADERS-299000C_1.jpeg',
+                ],
+                [
+                    'objectID' => 'OUT-OF-STOCK',
+                    'label' => 'Alimentation Indisponible',
+                    'slug' => 'alimentation-indisponible-111',
+                    'price' => 19.99,
+                    'nbOffer' => 0,
+                ],
+            ],
+        ]);
+
+        $httpClient = new MockHttpClient(function (string $method, string $url) use (&$captured, $searchPageHtml, $algoliaResponse): MockResponse {
+            $captured[] = ['method' => $method, 'url' => $url];
+            if (str_contains($url, 'algolia.net')) {
+                return new MockResponse($algoliaResponse);
+            }
+
+            return new MockResponse($searchPageHtml);
+        });
+
+        $provider = $this->createProvider($httpClient);
+        $results = $provider->search('alimentation', 75.0, 10, []);
+
+        self::assertCount(2, $captured);
+        self::assertStringContainsString('/p/search', $captured[0]['url']);
+        self::assertStringContainsString('endbc5dx1g-dsn.algolia.net/1/indexes/cce_aws_prod_fr/query', $captured[1]['url']);
+        self::assertCount(1, $results);
+        self::assertSame('TRADEINVADERS-299000C', $results[0]->externalId);
+        self::assertSame('Alimentation secteur 650W', $results[0]->title);
+        self::assertSame(29.99, $results[0]->price);
+        self::assertSame('https://www.cashconverters.fr/product/alimentation-secteur-650w-25429312', $results[0]->url);
+        self::assertSame(['https://assets.cashconverters.fr/TRADEINVADERS-299000C_1.jpeg'], $results[0]->imageUrls);
+    }
+
     public function testHtmlJsonLdFallbackFetchDetailsAndCooldown(): void
     {
         $searchHtml = '<!doctype html><html><body><script type="application/ld+json">{"@type":"Product","sku":"SKU-99","name":"PS5 Slim Occasion","url":"https://www.cashconverters.fr/gaming/ps5-99","offers":{"price":"359.00","availability":"https://schema.org/InStock"}}</script></body></html>';

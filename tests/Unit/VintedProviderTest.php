@@ -112,6 +112,45 @@ final class VintedProviderTest extends TestCase
         self::assertStringContainsString('www.vinted.fr/catalog', $capturedUrls[0]);
     }
 
+    public function testParsesNewItemBoxOverlayWithoutAnchorTitleAttribute(): void
+    {
+        $html = <<<'HTML'
+<!doctype html><html><body>
+<div class="NoC3Da_new-item-box__container" data-testid="product-item-id-11013272923">
+  <div class="NoC3Da_new-item-box__image-container">
+    <div class="NoC3Da_new-item-box__image">
+      <img src="https://images1.vinted.net/t/psu.webp" alt="Alimentation pc, Marque: Hydro, État: Bon état, 25.00 €, 26.95 €" />
+    </div>
+    <a href="/items/11013272923-alimentation-pc?referrer=catalog" data-testid="product-item-id-11013272923--overlay-link">
+      <span hidden="">,</span><span hidden="">,</span>
+      <span hidden="">Alimentation pc, Marque: Hydro, État: Bon état, 25.00 €, 26.95 €</span>
+      <div class="u-flexbox" title="Alimentation pc, Marque: Hydro, État: Bon état, 25.00 €, 26.95 €"></div>
+    </a>
+  </div>
+</div>
+</body></html>
+HTML;
+
+        $provider = new VintedProvider(
+            httpClient: new MockHttpClient([new MockResponse($html)]),
+            logger: new NullLogger(),
+            mockListingProvider: new MockListingProvider(),
+            decoder: new JsonEncoder(),
+            fallbackToMock: false,
+            maxUnlimitedPages: 5,
+        );
+
+        $results = $provider->search('alimentation modulaire', 75.0, 10, []);
+
+        self::assertCount(1, $results);
+        self::assertSame('11013272923', $results[0]->externalId);
+        self::assertSame('Alimentation pc', $results[0]->title);
+        self::assertSame(25.0, $results[0]->price);
+        self::assertSame('Bon état', $results[0]->conditionState);
+        self::assertSame(['https://images1.vinted.net/t/psu.webp'], $results[0]->imageUrls);
+        self::assertSame('https://www.vinted.fr/items/11013272923-alimentation-pc', $results[0]->url);
+    }
+
     public function testFetchListingDetailsDetectsSoldVintedItemFromEscapedRscFlags(): void
     {
         $soldHtml = '<!doctype html><html><body><script>self.__next_f.push([1,"{\"is_closed\":true,\"can_buy\":false,\"description\":\"Switch 8 ports\"}"])</script></body></html>';
