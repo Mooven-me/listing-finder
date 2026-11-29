@@ -2,7 +2,7 @@
 # Production environment override
 services:
   php:
-    image: ${IMAGES_PREFIX:-}app-php-prod
+    image: ${APP_IMAGE:-ghcr.io/mooven-me/listing-finder:latest}
     build:
       context: .
       target: frankenphp_prod
@@ -15,7 +15,7 @@ services:
       - host.docker.internal:host-gateway
 
   worker:
-    image: ${IMAGES_PREFIX:-}app-php-prod
+    image: ${APP_IMAGE:-ghcr.io/mooven-me/listing-finder:latest}
     build:
       context: .
       target: frankenphp_prod

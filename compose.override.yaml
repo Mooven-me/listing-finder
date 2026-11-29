@@ -42,6 +42,8 @@ services:
     depends_on:
       database:
         condition: service_healthy
+      php:
+        condition: service_healthy
 ###> symfony/mercure-bundle ###
 ###< symfony/mercure-bundle ###
 
