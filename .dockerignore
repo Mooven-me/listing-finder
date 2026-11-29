@@ -31,4 +31,5 @@ vendor/
 .env.*.local
 .env.local
 .env.local.php
+.env.prod
 .env.test

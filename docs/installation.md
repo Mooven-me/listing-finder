@@ -137,9 +137,21 @@ This launches four containers:
 
 ## 4. Production Deployment
 
+Pre-built `linux/amd64` production images (`frankenphp_prod` target) are published automatically by GitHub Actions ([`.github/workflows/ci.yaml`](../.github/workflows/ci.yaml)) to **GitHub Container Registry (`ghcr.io`)** using a two-tier registry setup:
+
+- **Public Release Registry (`ghcr.io/mooven-me/listing-finder`)**: Published only when pushing a Git tag (e.g. `git tag v1.0.0 && git push origin v1.0.0`), tagged with semantic versions (`v1.0.0`, `1.0.0`, `1.0`, `1`), `:sha-<short>`, and `:latest`. *(Note: GitHub creates brand-new GHCR packages as private by default—after the first tagged release is pushed, set the `listing-finder` package visibility to **Public** once in GitHub Package Settings so clusters can pull it anonymously.)*
+- **Private Snapshot Registry (`ghcr.io/mooven-me/listing-finder-snapshot`)**: Published automatically on every untagged branch push (including `main`) and manual `workflow_dispatch`, tagged with `:<branch>`, `:sha-<short>`, and `:latest` (on `main`).
+
 ### Option A: Production Docker Compose (External PostgreSQL)
 
-Use [`compose.yaml`](../compose.yaml) with [`compose.prod.yaml`](../compose.prod.yaml) when deploying on a single server connected to an external PostgreSQL database configured in `.env.prod`:
+Use [`compose.yaml`](../compose.yaml) with [`compose.prod.yaml`](../compose.prod.yaml) when deploying on a single server connected to an external PostgreSQL database configured in `.env.prod`. By default, `compose.prod.yaml` pulls `ghcr.io/mooven-me/listing-finder:latest` (override with `APP_IMAGE=...` or build locally with `build`):
+
+```bash
+docker compose -f compose.yaml -f compose.prod.yaml pull
+docker compose -f compose.yaml -f compose.prod.yaml up -d
+```
+
+To build the production image locally instead of pulling from GHCR:
 
 ```bash
 docker compose -f compose.yaml -f compose.prod.yaml build
@@ -148,24 +160,22 @@ docker compose -f compose.yaml -f compose.prod.yaml up -d
 
 ### Option B: Production Kubernetes (`k3s` + Traefik)
 
-The [`k8s/`](../k8s/) directory contains Kustomize manifests for deploying the FrankenPHP web server, a single-replica Messenger worker (kept at 1 replica to prevent parallel IP bursts from triggering marketplace anti-bot blocks), and an internal SearXNG service in namespace `listing-finder`:
+The [`k8s/`](../k8s/) directory contains Kustomize manifests for deploying the FrankenPHP web server, a single-replica Messenger worker (kept at 1 replica to prevent parallel IP bursts from triggering marketplace anti-bot blocks), and an internal SearXNG service in namespace `listing-finder`. Both deployments pull `ghcr.io/mooven-me/listing-finder:latest` (`imagePullPolicy: Always`) directly from GHCR:
 
 ```bash
-# 1. Build the production image and import it into k3s containerd
-docker build --target frankenphp_prod -t listing-finder:prod .
-docker save listing-finder:prod | sudo k3s ctr images import -
-
-# 2. Create namespace and secret
+# 1. Create namespace and secret
 kubectl apply -f k8s/namespace.yaml
 cp k8s/secret.example.yaml k8s/secret.local.yaml
 # Edit k8s/secret.local.yaml with your real DATABASE_URL, APP_SECRET, and AI_API_KEY
 kubectl apply -f k8s/secret.local.yaml
 
-# 3. Apply manifests and restart deployments
+# 2. Apply manifests and restart deployments to pull the latest release image
 kubectl apply -k k8s/
 kubectl -n listing-finder rollout restart deployment/listing-finder-web deployment/listing-finder-worker
 kubectl -n listing-finder rollout status deployment/listing-finder-web
 kubectl -n listing-finder rollout status deployment/listing-finder-worker
 ```
+
+*(Optional offline/local-build fallback: if deploying an untagged local build into `k3s` without GHCR, build with `docker build --target frankenphp_prod -t ghcr.io/mooven-me/listing-finder:latest .`, import via `docker save ghcr.io/mooven-me/listing-finder:latest | sudo k3s ctr images import -`, and temporarily set `imagePullPolicy: IfNotPresent`.)*
 
 See [`k8s/README.md`](../k8s/README.md) for additional cluster management commands.

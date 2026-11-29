@@ -2,12 +2,13 @@
 
 This folder contains the Kubernetes manifests to deploy **Listing Finder** (FrankenPHP web dashboard, Symfony Messenger/Scheduler worker, and an internal **SearXNG** instance for domain-agnostic product datasheet lookups) on a k3s cluster using the built-in Traefik ingress controller and your shared in-cluster PostgreSQL service (`postgres-postgresql.postgres.svc.cluster.local`).
 
-## 1. Build & Import the Production Image into k3s
+## 1. Container Image (`ghcr.io/mooven-me/listing-finder:latest`)
 
-```bash
-docker build --target frankenphp_prod -t listing-finder:prod .
-docker save listing-finder:prod | sudo k3s ctr images import -
-```
+Both `deployment-web.yaml` and `deployment-worker.yaml` pull the pre-built `linux/amd64` production image directly from GitHub Container Registry (`ghcr.io/mooven-me/listing-finder:latest` with `imagePullPolicy: Always`), published automatically whenever a Git release tag is pushed.
+
+> **First-time GHCR note:** Make sure the `listing-finder` package visibility on GitHub is set to **Public** (one-time setting after the first tagged release push) so `k3s` can pull without `imagePullSecrets`.
+
+*(Optional local/air-gapped fallback: to test an untagged local build directly on a k3s node, run `docker build --target frankenphp_prod -t ghcr.io/mooven-me/listing-finder:latest .` and `docker save ghcr.io/mooven-me/listing-finder:latest | sudo k3s ctr images import -`, and temporarily set `imagePullPolicy: IfNotPresent`.)*
 
 ## 2. Create the Secret (`listing-finder-secret`)
 

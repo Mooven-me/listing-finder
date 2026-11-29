@@ -20,8 +20,8 @@ spec:
     spec:
       containers:
         - name: worker
-          image: listing-finder:prod
-          imagePullPolicy: IfNotPresent
+          image: ghcr.io/mooven-me/listing-finder:latest
+          imagePullPolicy: Always
           command:
             - php
             - bin/console

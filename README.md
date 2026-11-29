@@ -94,6 +94,6 @@ Visit **[https://localhost](https://localhost)** (or `http://localhost`) in your
 
 Detailed guides are available in the [`docs/`](docs/) directory:
 
-- **[Installation & Deployment Guide](docs/installation.md)** — Full setup instructions, local Ollama vs. cloud API configuration, environment variables reference, production Docker Compose, and Kubernetes (`k3s` + Traefik) deployment.
+- **[Installation & Deployment Guide](docs/installation.md)** — Full setup instructions, local Ollama vs. cloud API configuration, environment variables reference, pre-built GHCR production images (`ghcr.io/mooven-me/listing-finder:latest`), production Docker Compose, and Kubernetes (`k3s` + Traefik) deployment.
 - **[User Guide & CLI Reference](docs/usage.md)** — Writing product specifications, dedicated `/search/new` page, per-provider options for all 9 second-hand marketplaces, dashboard analytics, recurring cron monitoring, availability checks, and Symfony CLI commands.
 - **[AI Pipeline & Architecture](docs/architecture.md)** — How the multi-stage AI pipeline works (topic expansion, pre-scrape gatekeeper, SearXNG datasheet RAG, strict calibration guardrails, anti-bot pacing) and local GPU VRAM sizing recommendations.

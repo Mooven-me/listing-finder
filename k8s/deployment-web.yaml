@@ -20,8 +20,8 @@ spec:
     spec:
       containers:
         - name: php
-          image: listing-finder:prod
-          imagePullPolicy: IfNotPresent
+          image: ghcr.io/mooven-me/listing-finder:latest
+          imagePullPolicy: Always
           ports:
             - name: http
               containerPort: 80
