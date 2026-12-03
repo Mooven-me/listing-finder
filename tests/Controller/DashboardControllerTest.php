@@ -35,7 +35,7 @@ final class DashboardControllerTest extends WebTestCase
             targetPrice: 50.0,
             enableImages: false,
             userRequirements: 'Power cable included',
-            enabledProviders: ['leboncoin', 'vinted', 'backmarket', 'ebay'],
+            enabledProviders: ['leboncoin', 'vinted', 'ebay'],
             providerOptions: [
                 'leboncoin' => [
                     'sort' => 'relevance',
@@ -49,7 +49,7 @@ final class DashboardControllerTest extends WebTestCase
         $searchRequest->setGeneratedSubTopics(['Canon AX380', 'imprimante canon ax380']);
         $searchRequest->setStatus(SearchStatus::Completed);
 
-        $cronTask = new CronTask($searchRequest, 30, null);
+        $cronTask = new CronTask($searchRequest, CronTask::DEFAULT_INTERVAL_MINUTES, null);
         $searchRequest->setCronTask($cronTask);
 
         $listingMustBuy = new Listing(
@@ -133,7 +133,6 @@ final class DashboardControllerTest extends WebTestCase
         self::assertStringContainsString('Unlimited (All pages)', $content);
         self::assertStringContainsString('near:Lyon (30km)', $content);
         // Toolbar provider filter dynamically renders all enabled providers on the active search
-        self::assertStringContainsString('provider=backmarket', $content);
         self::assertStringContainsString('provider=ebay', $content);
 
         // 2. Filter by single category (must_buy)
@@ -204,20 +203,20 @@ final class DashboardControllerTest extends WebTestCase
         self::assertSame('completed', $emptyStatus['status']);
         self::assertSame(0, $emptyStatus['total_ads']);
 
-        // 6. Dedicated New Search Request page (GET /search/new + POST /search/new) renders all 9 providers & options
+        // 6. Dedicated New Search Request page (GET /search/new + POST /search/new) renders all 8 providers & options
         $crawler = $client->request('GET', '/search/new');
         self::assertResponseIsSuccessful();
         $newSearchHtml = (string) $client->getResponse()->getContent();
         self::assertStringContainsString('Max Ads / Query', $newSearchHtml);
         self::assertStringContainsString('does not support vision', $newSearchHtml);
-        foreach (['leboncoin', 'vinted', 'backmarket', 'ebay', 'wallapop', 'paruvendu', 'labelemmaus', 'cashconverters', '2ememain'] as $providerKey) {
+        self::assertStringNotContainsString('backmarket Options', $newSearchHtml);
+        foreach (['leboncoin', 'vinted', 'ebay', 'wallapop', 'paruvendu', 'labelemmaus', 'cashconverters', '2ememain'] as $providerKey) {
             self::assertStringContainsString($providerKey.' Options', $newSearchHtml);
         }
 
         $form = $crawler->filter('#newSearchForm')->form([
             'topic' => 'une carte wifi pcie',
             'target_price' => '35',
-            'interval' => '30',
         ]);
         $client->submit($form);
         self::assertResponseRedirects();
@@ -229,9 +228,10 @@ final class DashboardControllerTest extends WebTestCase
         self::assertSame(SearchStatus::Processing, $createdSearch->getStatus());
         self::assertNotEmpty($createdSearch->getGeneratedSubTopics());
         self::assertNotNull($createdSearch->getCronTask());
+        self::assertSame(360, $createdSearch->getCronTask()->getIntervalMinutes());
+        self::assertNotNull($createdSearch->getCronTask()->getLeboncoinNextRunAt());
         self::assertContains('ebay', $createdSearch->getEnabledProviders());
         self::assertContains('2ememain', $createdSearch->getEnabledProviders());
         self::assertArrayHasKey('ebay', $createdSearch->getProviderOptions());
-        self::assertArrayHasKey('backmarket', $createdSearch->getProviderOptions());
     }
 }

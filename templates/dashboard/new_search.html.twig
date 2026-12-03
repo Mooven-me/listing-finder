@@ -159,9 +159,12 @@
                             </div>
                             <div>
                                 <label class="block text-[11px] font-mono uppercase text-zinc-400 mb-1.5">Cron (minutes)</label>
-                                <input type="number" name="interval" min="5" max="1440" value="30" class="w-full px-3 py-2 rounded-md bg-zinc-950 border border-zinc-800 font-mono text-zinc-100 focus:outline-none focus:border-zinc-500">
+                                <input type="number" name="interval" min="5" max="10080" value="360" class="w-full px-3 py-2 rounded-md bg-zinc-950 border border-zinc-800 font-mono text-zinc-100 focus:outline-none focus:border-zinc-500" title="Standard recurring cron interval (360m = 6h). LeBonCoin uses its own dedicated 24h cron.">
                             </div>
                         </div>
+                        <p class="text-[11px] text-zinc-500">
+                            Standard marketplaces re-check every 6 hours (360 min) by default; LeBonCoin runs on its own dedicated 24-hour schedule.
+                        </p>
 
                         <div class="pt-2 border-t border-zinc-800/70">
                             <label class="inline-flex items-start gap-2.5 {{ vision_supported ? 'text-zinc-300 cursor-pointer' : 'text-zinc-500 opacity-60 cursor-not-allowed' }}">

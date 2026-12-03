@@ -306,7 +306,7 @@
                         <div class="text-[10px] uppercase text-zinc-500">Cron Status</div>
                         <div class="mt-0.5 text-zinc-200" id="cronStatusText">
                             {% if analytics.cron %}
-                                Active (Every {{ analytics.cron.interval_minutes }}m)
+                                Active (Every {{ analytics.cron.interval_minutes }}m{{ analytics.cron.leboncoin_enabled ? ' · LBC 24h' : '' }})
                             {% else %}
                                 Disabled
                             {% endif %}
@@ -322,6 +322,9 @@
                         <div class="text-[10px] uppercase text-zinc-500">Next Scheduled Run</div>
                         <div class="mt-0.5 text-zinc-200" id="cronNextRun">
                             {{ analytics.cron ? analytics.cron.next_run_at ~ ' UTC' : '—' }}
+                        </div>
+                        <div id="cronLbcNextRun" class="mt-0.5 text-[10px] text-zinc-400 {{ analytics.cron and analytics.cron.leboncoin_enabled and analytics.cron.leboncoin_next_run_at ? '' : 'hidden' }}">
+                            {{ analytics.cron and analytics.cron.leboncoin_next_run_at ? 'LBC 24h: ' ~ analytics.cron.leboncoin_next_run_at ~ ' UTC' : '' }}
                         </div>
                     </div>
                     <div class="px-3 py-2 rounded-md bg-zinc-950/70 border border-zinc-800/80">
@@ -999,9 +1002,12 @@
                     el.textContent = 'Due now';
                     return;
                 }
-                const mins = Math.floor(diffSec / 60);
+                const hours = Math.floor(diffSec / 3600);
+                const mins = Math.floor((diffSec % 3600) / 60);
                 const secs = diffSec % 60;
-                el.textContent = `${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
+                el.textContent = hours > 0
+                    ? `${hours}h ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`
+                    : `${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
             }
             updateCronCountdown();
             setInterval(updateCronCountdown, 1000);
@@ -1060,17 +1066,32 @@
                     }
 
                     // Live Cron Metadata
+                    const lbcNextEl = document.getElementById('cronLbcNextRun');
                     if (data.cron) {
-                        setText('cronStatusText', `Active (Every ${data.cron.interval_minutes}m)`);
+                        const lbcSuffix = data.cron.leboncoin_enabled ? ' · LBC 24h' : '';
+                        setText('cronStatusText', `Active (Every ${data.cron.interval_minutes}m${lbcSuffix})`);
                         setText('cronLastRun', data.cron.last_run_at ? data.cron.last_run_at + ' UTC' : 'Never');
                         setText('cronNextRun', data.cron.next_run_at + ' UTC');
                         setText('cronRunCount', 'Runs: ' + data.cron.run_count);
                         nextCronTimestamp = data.cron.next_run_iso;
+                        if (lbcNextEl) {
+                            if (data.cron.leboncoin_enabled && data.cron.leboncoin_next_run_at) {
+                                lbcNextEl.textContent = 'LBC 24h: ' + data.cron.leboncoin_next_run_at + ' UTC';
+                                lbcNextEl.classList.remove('hidden');
+                            } else {
+                                lbcNextEl.textContent = '';
+                                lbcNextEl.classList.add('hidden');
+                            }
+                        }
                     } else {
                         setText('cronStatusText', 'Disabled');
                         setText('cronNextRun', '—');
                         setText('cronRunCount', '');
                         nextCronTimestamp = null;
+                        if (lbcNextEl) {
+                            lbcNextEl.textContent = '';
+                            lbcNextEl.classList.add('hidden');
+                        }
                     }
 
                     // Live Update Unseen Banner & Provider Health

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Dashboard;
 
+use App\Entity\CronTask;
 use App\Entity\ListingEvaluation;
 use App\Entity\SearchRequest;
 use App\Enum\DealCategory;
@@ -361,6 +362,13 @@ class DashboardAnalyticsService
                 'next_run_at' => $cronTask->getNextRunAt()->format('Y-m-d H:i:s'),
                 'next_run_iso' => $cronTask->getNextRunAt()->format(\DateTimeInterface::ATOM),
                 'seconds_until_next' => $secondsUntilNext,
+                'leboncoin_enabled' => $cronTask->hasLeBonCoinEnabled(),
+                'leboncoin_interval_minutes' => CronTask::LEBONCOIN_INTERVAL_MINUTES,
+                'leboncoin_run_count' => $cronTask->getLeboncoinRunCount(),
+                'leboncoin_last_run_at' => $cronTask->getLeboncoinLastRunAt()?->format('Y-m-d H:i:s'),
+                'leboncoin_last_run_iso' => $cronTask->getLeboncoinLastRunAt()?->format(\DateTimeInterface::ATOM),
+                'leboncoin_next_run_at' => $cronTask->getLeboncoinNextRunAt()?->format('Y-m-d H:i:s'),
+                'leboncoin_next_run_iso' => $cronTask->getLeboncoinNextRunAt()?->format(\DateTimeInterface::ATOM),
             ];
         }
 

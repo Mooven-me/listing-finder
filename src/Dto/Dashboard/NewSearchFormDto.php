@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Dto\Dashboard;
 
+use App\Entity\CronTask;
 use Symfony\Component\Validator\Constraints as Assert;
 
 final readonly class NewSearchFormDto
@@ -23,10 +24,10 @@ final readonly class NewSearchFormDto
         public bool $enableImages = false,
         #[Assert\Range(min: 1, max: 5000)]
         public ?int $limitPerSubTopic = null,
-        #[Assert\Range(min: 5, max: 1440)]
-        public int $intervalMinutes = 30,
+        #[Assert\Range(min: 5, max: 10080)]
+        public int $intervalMinutes = CronTask::DEFAULT_INTERVAL_MINUTES,
         #[Assert\Count(min: 1)]
-        public array $providers = ['leboncoin', 'vinted', 'backmarket', 'ebay', 'wallapop', 'paruvendu', 'labelemmaus', 'cashconverters', '2ememain'],
+        public array $providers = ['leboncoin', 'vinted', 'ebay', 'wallapop', 'paruvendu', 'labelemmaus', 'cashconverters', '2ememain'],
         public array $providerOptions = [],
     ) {
     }

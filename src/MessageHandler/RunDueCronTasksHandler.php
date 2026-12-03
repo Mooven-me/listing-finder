@@ -48,6 +48,7 @@ class RunDueCronTasksHandler
                 $dispatched = $this->searchDispatcher->dispatchSearchJobs(
                     $searchRequest,
                     $cronTask->getLimitPerSubTopic(),
+                    excludeProviders: ['leboncoin'],
                 );
 
                 $cronTask->markExecuted($now);

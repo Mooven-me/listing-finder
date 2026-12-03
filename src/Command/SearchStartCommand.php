@@ -21,7 +21,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 
 #[AsCommand(
     name: 'app:search:start',
-    description: 'Expand a search topic with AI, dispatch initial provider searches, and register a 30-minute recurring cron task.',
+    description: 'Expand a search topic with AI, dispatch initial provider searches, and register recurring cron tasks (6h default, 24h dedicated for LeBonCoin).',
 )]
 class SearchStartCommand extends Command
 {
@@ -41,12 +41,12 @@ class SearchStartCommand extends Command
             ->addOption('price', 'p', InputOption::VALUE_REQUIRED, 'Target price in EUR', '100')
             ->addOption('sub-topics', 's', InputOption::VALUE_REQUIRED, 'Number of AI search queries/titles to generate (1-15, or omit for Auto)')
             ->addOption('with-images', null, InputOption::VALUE_NONE, 'Enable AI image inspection for fetched listings')
-            ->addOption('providers', null, InputOption::VALUE_REQUIRED, 'Comma-separated list of providers (leboncoin,vinted,backmarket,ebay,wallapop,paruvendu,labelemmaus,cashconverters,2ememain,mock)')
+            ->addOption('providers', null, InputOption::VALUE_REQUIRED, 'Comma-separated list of providers (leboncoin,vinted,ebay,wallapop,paruvendu,labelemmaus,cashconverters,2ememain,mock)')
             ->addOption('provider-option', 'o', InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Per-provider option as provider.key=value (e.g. -o leboncoin.allow_shipping=1 -o leboncoin.allow_near_me=1 -o leboncoin.location=Lyon)')
             ->addOption('requirements', 'r', InputOption::VALUE_REQUIRED, 'Additional user requirements (merged into specification)')
             ->addOption('limit', 'l', InputOption::VALUE_REQUIRED, 'Max listings fetched per query per provider (0 = unlimited / all pages)', '25')
             ->addOption('unlimited', 'u', InputOption::VALUE_NONE, 'Fetch all available pages without an ad limit (equivalent to --limit=0)')
-            ->addOption('interval', 'i', InputOption::VALUE_REQUIRED, 'Recurring cron interval in minutes', '30');
+            ->addOption('interval', 'i', InputOption::VALUE_REQUIRED, 'Recurring cron interval in minutes for standard providers (LeBonCoin uses a dedicated 24h cron)', (string) CronTask::DEFAULT_INTERVAL_MINUTES);
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -142,12 +142,12 @@ class SearchStartCommand extends Command
 
         $io->listing($subTopics);
 
-        $io->section('Step 2: Dispatching Initial Provider Searches & Registering 30-Minute Cron');
+        $io->section('Step 2: Dispatching Initial Provider Searches & Registering Recurring Cron');
 
         $dispatchedCount = $this->searchDispatcher->dispatchSearchJobs($searchRequest, $limit);
         $searchRequestId = (int) $searchRequest->getId();
 
-        $io->definitionList(
+        $summaryRows = [
             ['Search Request ID' => (string) $searchRequestId],
             ['Cron Task ID' => (string) $cronTask->getId()],
             ['Main Topic' => $topic],
@@ -158,12 +158,17 @@ class SearchStartCommand extends Command
             ['Max Ads / Query' => null !== $limit ? (string) $limit : 'Unlimited (All pages)'],
             ['Sub-Topics Generated' => (string) count($subTopics)],
             ['Initial Jobs Queued' => (string) $dispatchedCount],
-            ['Cron Schedule' => sprintf('Every %d minutes (Incremental: new ads only)', $cronTask->getIntervalMinutes())],
+            ['Standard Cron Schedule' => sprintf('Every %d minutes (Incremental: non-LeBonCoin providers)', $cronTask->getIntervalMinutes())],
             ['Next Scheduled Run' => $cronTask->getNextRunAt()->format('Y-m-d H:i:s')],
-        );
+        ];
+        if ($cronTask->hasLeBonCoinEnabled() && null !== $cronTask->getLeboncoinNextRunAt()) {
+            $summaryRows[] = ['LeBonCoin Cron Schedule' => sprintf('Dedicated every 24 hours (Next: %s)', $cronTask->getLeboncoinNextRunAt()->format('Y-m-d H:i:s'))];
+        }
+
+        $io->definitionList(...$summaryRows);
 
         $io->note([
-            'The background worker automatically consumes both the 30-minute scheduler and async queue:',
+            'The background worker automatically consumes both the recurring scheduler and async queue:',
             'php bin/console messenger:consume scheduler_default async --time-limit=60 -vv',
             sprintf('View results (by category): php bin/console app:search:results %d --by-category', $searchRequestId),
             sprintf('View results (by score):    php bin/console app:search:results %d --by-score', $searchRequestId),

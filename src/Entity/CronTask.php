@@ -13,6 +13,9 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\UniqueConstraint(name: 'uniq_cron_task_search_request', columns: ['search_request_id'])]
 class CronTask
 {
+    public const DEFAULT_INTERVAL_MINUTES = 360;
+    public const LEBONCOIN_INTERVAL_MINUTES = 1440;
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
@@ -37,12 +40,21 @@ class CronTask
     #[ORM\Column(type: Types::INTEGER)]
     private int $runCount = 1;
 
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $leboncoinLastRunAt = null;
+
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $leboncoinNextRunAt = null;
+
+    #[ORM\Column(type: Types::INTEGER, options: ['default' => 0])]
+    private int $leboncoinRunCount = 0;
+
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
 
     public function __construct(
         SearchRequest $searchRequest,
-        int $intervalMinutes = 30,
+        int $intervalMinutes = self::DEFAULT_INTERVAL_MINUTES,
         ?int $limitPerSubTopic = 25,
         ?\DateTimeImmutable $now = null,
     ) {
@@ -53,6 +65,12 @@ class CronTask
         $this->createdAt = $currentTime;
         $this->lastRunAt = $currentTime;
         $this->nextRunAt = $currentTime->modify(sprintf('+%d minutes', $this->intervalMinutes));
+
+        if ($this->hasLeBonCoinEnabled()) {
+            $this->leboncoinLastRunAt = $currentTime;
+            $this->leboncoinNextRunAt = $currentTime->modify(sprintf('+%d minutes', self::LEBONCOIN_INTERVAL_MINUTES));
+            $this->leboncoinRunCount = 1;
+        }
     }
 
     public function getId(): ?int
@@ -104,6 +122,38 @@ class CronTask
         return $this->runCount;
     }
 
+    public function hasLeBonCoinEnabled(): bool
+    {
+        $providers = array_map(
+            static fn (string $p): string => strtolower(trim($p)),
+            $this->searchRequest->getEnabledProviders(),
+        );
+
+        return \in_array('leboncoin', $providers, true);
+    }
+
+    public function getLeboncoinLastRunAt(): ?\DateTimeImmutable
+    {
+        return $this->leboncoinLastRunAt;
+    }
+
+    public function getLeboncoinNextRunAt(): ?\DateTimeImmutable
+    {
+        return $this->leboncoinNextRunAt;
+    }
+
+    public function setLeboncoinNextRunAt(?\DateTimeImmutable $leboncoinNextRunAt): self
+    {
+        $this->leboncoinNextRunAt = $leboncoinNextRunAt;
+
+        return $this;
+    }
+
+    public function getLeboncoinRunCount(): int
+    {
+        return $this->leboncoinRunCount;
+    }
+
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
@@ -115,6 +165,23 @@ class CronTask
         $this->lastRunAt = $executedAt;
         $this->nextRunAt = $executedAt->modify(sprintf('+%d minutes', $this->intervalMinutes));
         ++$this->runCount;
+
+        return $this;
+    }
+
+    public function markLeBonCoinExecuted(?\DateTimeImmutable $now = null): self
+    {
+        $executedAt = $now ?? new \DateTimeImmutable();
+        $this->leboncoinLastRunAt = $executedAt;
+        $this->leboncoinNextRunAt = $executedAt->modify(sprintf('+%d minutes', self::LEBONCOIN_INTERVAL_MINUTES));
+        ++$this->leboncoinRunCount;
+
+        return $this;
+    }
+
+    public function disableLeBonCoinSchedule(): self
+    {
+        $this->leboncoinNextRunAt = null;
 
         return $this;
     }

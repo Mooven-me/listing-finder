@@ -6,12 +6,18 @@ namespace App\Tests\Integration;
 
 use App\Dto\Ai\ListingEvaluationResultDto;
 use App\Dto\Ai\TopicExpansionResultDto;
+use App\Entity\CronTask;
 use App\Entity\ListingEvaluation;
+use App\Entity\SearchRequest;
 use App\Enum\DealCategory;
 use App\Message\EvaluateListingMessage;
 use App\Message\FetchSubTopicListingsMessage;
+use App\Message\RunDueCronTasksMessage;
+use App\Message\RunLeBonCoinCronTasksMessage;
 use App\MessageHandler\EvaluateListingHandler;
 use App\MessageHandler\FetchSubTopicListingsHandler;
+use App\MessageHandler\RunDueCronTasksHandler;
+use App\MessageHandler\RunLeBonCoinCronTasksHandler;
 use App\Repository\CronTaskRepository;
 use App\Repository\ListingEvaluationRepository;
 use App\Repository\ListingRepository;
@@ -134,7 +140,6 @@ final class SearchPipelineTest extends KernelTestCase
             '--with-images' => true,
             '--providers' => 'mock',
             '--limit' => '4',
-            '--interval' => '30',
         ]);
 
         self::assertSame(0, $exitCode);
@@ -154,7 +159,8 @@ final class SearchPipelineTest extends KernelTestCase
         $searchRequest = $searchRepo->findByIdentifierOrLatest('canon printer ax380');
         self::assertNotNull($searchRequest);
         self::assertNotNull($searchRequest->getCronTask());
-        self::assertSame(30, $searchRequest->getCronTask()->getIntervalMinutes());
+        self::assertSame(360, $searchRequest->getCronTask()->getIntervalMinutes());
+        self::assertNull($searchRequest->getCronTask()->getLeboncoinNextRunAt());
 
         $firstSubTopic = $searchRequest->getGeneratedSubTopics()[0];
         $asyncTransport->reset();
@@ -237,5 +243,87 @@ final class SearchPipelineTest extends KernelTestCase
         $onlyMustBuyOutput = $resultsTester->getDisplay();
         self::assertStringContainsString('MUST BUY (Score 90-100)', $onlyMustBuyOutput);
         self::assertStringNotContainsString('EXTREMELY GOOD (Score 70-89)', $onlyMustBuyOutput);
+    }
+
+    public function testDedicated24HourLeBonCoinCronNeverRunsOnStandard6HourCron(): void
+    {
+        $container = self::getContainer();
+        $em = $container->get(EntityManagerInterface::class);
+        $standardHandler = $container->get(RunDueCronTasksHandler::class);
+        $lbcHandler = $container->get(RunLeBonCoinCronTasksHandler::class);
+        /** @var InMemoryTransport $asyncTransport */
+        $asyncTransport = $container->get('messenger.transport.async');
+
+        $t0 = new \DateTimeImmutable('2026-12-03 10:00:00');
+        $searchRequest = new SearchRequest(
+            topic: 'ram ddr5 32go',
+            targetPrice: 300.0,
+            enableImages: false,
+            enabledProviders: ['leboncoin', 'mock'],
+        );
+        $searchRequest->setGeneratedSubTopics(['ram ddr5']);
+
+        $cronTask = new CronTask($searchRequest, now: $t0);
+        $searchRequest->setCronTask($cronTask);
+        $em->persist($searchRequest);
+        $em->persist($cronTask);
+        $em->flush();
+
+        self::assertSame(360, $cronTask->getIntervalMinutes());
+        self::assertSame('2026-12-03 16:00:00', $cronTask->getNextRunAt()->format('Y-m-d H:i:s'));
+        self::assertSame('2026-12-04 10:00:00', $cronTask->getLeboncoinNextRunAt()?->format('Y-m-d H:i:s'));
+
+        // Make standard 6h cron due while LeBonCoin 24h cron is still in the future
+        $cronTask->setNextRunAt(new \DateTimeImmutable('-1 minute'));
+        $cronTask->setLeboncoinNextRunAt(new \DateTimeImmutable('+18 hours'));
+        $em->flush();
+
+        $asyncTransport->reset();
+        $stdStats = ($standardHandler)(new RunDueCronTasksMessage(forceAll: false));
+        $lbcStats = ($lbcHandler)(new RunLeBonCoinCronTasksMessage(forceAll: false));
+
+        self::assertSame(1, $stdStats['tasks_executed']);
+        self::assertSame(1, $stdStats['messages_dispatched']);
+        self::assertSame(0, $lbcStats['tasks_executed']);
+        self::assertSame(0, $lbcStats['messages_dispatched']);
+
+        $sent = $asyncTransport->getSent();
+        self::assertCount(1, $sent);
+        $msg = $sent[0]->getMessage();
+        self::assertInstanceOf(FetchSubTopicListingsMessage::class, $msg);
+        self::assertSame('mock', $msg->providerName);
+
+        // Even forcing the standard cron must NEVER dispatch leboncoin
+        $asyncTransport->reset();
+        $forcedStdStats = ($standardHandler)(new RunDueCronTasksMessage(forceAll: true));
+        self::assertSame(1, $forcedStdStats['messages_dispatched']);
+        $forcedMessages = array_map(
+            static fn ($env) => $env->getMessage()->providerName,
+            $asyncTransport->getSent(),
+        );
+        self::assertSame(['mock'], $forcedMessages);
+
+        // Make the dedicated 24h LeBonCoin cron due
+        $cronTask->setLeboncoinNextRunAt(new \DateTimeImmutable('-1 minute'));
+        $em->flush();
+
+        $asyncTransport->reset();
+        $dueLbcStats = ($lbcHandler)(new RunLeBonCoinCronTasksMessage(forceAll: false));
+
+        self::assertSame(1, $dueLbcStats['tasks_executed']);
+        self::assertSame(1, $dueLbcStats['messages_dispatched']);
+        $lbcSent = $asyncTransport->getSent();
+        self::assertCount(1, $lbcSent);
+        $lbcMsg = $lbcSent[0]->getMessage();
+        self::assertInstanceOf(FetchSubTopicListingsMessage::class, $lbcMsg);
+        self::assertSame('leboncoin', $lbcMsg->providerName);
+
+        $em->refresh($cronTask);
+        self::assertSame(2, $cronTask->getLeboncoinRunCount());
+        self::assertNotNull($cronTask->getLeboncoinNextRunAt());
+        self::assertGreaterThan(
+            (new \DateTimeImmutable('+23 hours'))->getTimestamp(),
+            $cronTask->getLeboncoinNextRunAt()->getTimestamp(),
+        );
     }
 }

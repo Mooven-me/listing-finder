@@ -71,6 +71,13 @@ AI_MIN_REQUEST_INTERVAL_MS=9000
 
 > **Disabling Mock Fallback**: In development, `LISTING_PROVIDER_FALLBACK_TO_MOCK=true` allows offline testing with synthetic fixtures. For real deal hunting, set `LISTING_PROVIDER_FALLBACK_TO_MOCK=false` in `.env.local`.
 
+#### Optional: Official eBay Browse API Credentials (Free Tier)
+
+`EbayProvider` uses the official **eBay Buy Browse REST API (`v1`)** via OAuth 2.0 Client Credentials (`5,000` free calls/day):
+
+1. Register a free developer account at [developer.ebay.com](https://developer.ebay.com/) and create an application to obtain your **Client ID** (App ID) and **Client Secret** (Cert ID).
+2. Set `EBAY_CLIENT_ID` and `EBAY_CLIENT_SECRET` in `.env.local` (or `k8s/secret.local.yaml` for Kubernetes). If left empty, `EbayProvider` is skipped cleanly without errors.
+
 ### Step 3: Build and Start the Containers
 
 ```bash
@@ -129,9 +136,13 @@ This launches four containers:
 | `AI_NUM_CTX` | `8192` | Ollama runtime context window size (`options.num_ctx`). |
 | `SEARXNG_BASE_URL` | `http://searxng:8080` | Internal SearXNG URL for model datasheet verification (leave empty to disable). |
 | `SEARXNG_TIMEOUT` | `8` | HTTP timeout in seconds for SearXNG queries. |
-| `LISTING_PROVIDERS_ENABLED` | `leboncoin,vinted,backmarket,ebay,wallapop,paruvendu,labelemmaus,cashconverters,2ememain,mock` | Comma-separated list of active second-hand marketplace providers. |
-| `LISTING_PROVIDER_FALLBACK_TO_MOCK` | `true` (dev) / `false` (prod) | Whether network errors fall back to synthetic fixture listings. |
+| `LISTING_PROVIDERS_ENABLED` | `leboncoin,vinted,ebay,wallapop,paruvendu,labelemmaus,cashconverters,2ememain,mock` | Comma-separated list of active second-hand marketplace providers. |
+| `LISTING_PROVIDER_FALLBACK_TO_MOCK` | `true` (dev) / `false` (prod) | Whether network/credential errors fall back to synthetic fixture listings. |
 | `LISTING_PROVIDER_MAX_UNLIMITED_PAGES` | `15` (dev) / `5` (k8s prod) | Maximum pages crawled per query when `Max Ads / Query` is set to `Unlimited`. |
+| `EBAY_CLIENT_ID` | *(empty)* | Official eBay Developers Program Client ID (App ID) for OAuth 2.0 Client Credentials (store in `.env.local` or k8s Secret). |
+| `EBAY_CLIENT_SECRET` | *(empty)* | Official eBay Developers Program Client Secret (Cert ID) for OAuth 2.0 Client Credentials (store in `.env.local` or k8s Secret). |
+| `EBAY_API_BASE_URL` | `https://api.ebay.com` | Base URL for the eBay REST API (`https://api.ebay.com` for production, `https://api.sandbox.ebay.com` for sandbox). |
+| `EBAY_MARKETPLACE_ID` | `EBAY_FR` | Target eBay marketplace sent in the `X-EBAY-C-MARKETPLACE-ID` header. |
 
 ---
 
@@ -166,7 +177,7 @@ The [`k8s/`](../k8s/) directory contains Kustomize manifests for deploying the F
 # 1. Create namespace and secret
 kubectl apply -f k8s/namespace.yaml
 cp k8s/secret.example.yaml k8s/secret.local.yaml
-# Edit k8s/secret.local.yaml with your real DATABASE_URL, APP_SECRET, and AI_API_KEY
+# Edit k8s/secret.local.yaml with your real DATABASE_URL, APP_SECRET, AI_API_KEY, and EBAY_CLIENT_ID / EBAY_CLIENT_SECRET
 kubectl apply -f k8s/secret.local.yaml
 
 # 2. Apply manifests and restart deployments to pull the latest release image

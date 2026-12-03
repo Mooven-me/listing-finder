@@ -27,13 +27,13 @@ The **Product Specification & Requirements** field is used both to generate mark
 - **Target Price (EUR)**: Your ideal budget. Marketplaces are queried up to `1.5x` this price so slightly above-budget listings with high specs are still evaluated and scored against your target.
 - **AI Searches Count**: Leave blank (`Auto (AI)`) to let the AI generate `5–8` diverse search queries, or enter `1–15` to force an exact query count.
 - **Max Ads / Query**: Leave blank (`Unlimited`) to crawl across all available result pages per query (up to `LISTING_PROVIDER_MAX_UNLIMITED_PAGES`), or enter a cap such as `25` or `50`.
-- **Cron (Minutes)**: How often the background worker re-checks marketplaces for newly posted ads (default: `30` minutes).
+- **Cron (Minutes)**: How often the background worker re-checks standard marketplaces for newly posted ads (default: `360` minutes / 6 hours; LeBonCoin always runs on its own dedicated 24-hour cron).
 
 ---
 
 ## 2. Second-Hand Marketplace Provider Options
 
-All 9 marketplaces in Listing Finder are strictly restricted to **second-hand, pre-owned, or refurbished** items (brand-new retail listings are excluded). Selecting any provider on `/search/new` reveals its dedicated filter panel:
+All 8 marketplaces in Listing Finder are strictly restricted to **second-hand, pre-owned, or refurbished** items (brand-new retail listings are excluded). Selecting any provider on `/search/new` reveals its dedicated filter panel:
 
 ### LeBonCoin Options
 
@@ -60,26 +60,19 @@ All 9 marketplaces in Listing Finder are strictly restricted to **second-hand, p
 | **Exclude Sold / Reserved Ads** (`exclude_sold`) | Checked | Skips closed, reserved, or unbuyable items. |
 | **Min Price (EUR)** (`min_price`) | *(empty)* | Filters out listings priced below this floor. |
 
-### BackMarket Options (100% Refurbished)
+### eBay France Options (Official Browse API — Strictly Used / Refurbished)
+
+Powered by the official **eBay Buy Browse REST API (`v1`)** (`EBAY_CLIENT_ID` + `EBAY_CLIENT_SECRET` required; skipped cleanly when unconfigured).
 
 | Setting | Default | Description |
 | :--- | :--- | :--- |
-| **Search Ranking** (`sort`) | `Relevance` | `Relevance` (`relevance`), `Price: Low to High` (`price_asc`), or `Price: High to Low` (`price_desc`). |
-| **Refurbished Cosmetic Grade** (`grade`) | `All Refurbished Grades` | `All` (`all`), `Parfait état (Mint) Only` (`mint`), or `Très bon état or Better` (`good_plus`). |
-| **Exclude Out-of-Stock Offers** (`exclude_sold`) | Checked | Skips refurbished listings marked `OutOfStock` / `SoldOut`. |
-| **Min Price (EUR)** (`min_price`) | *(empty)* | Filters out low-price accessories. |
-
-### eBay France Options (Strictly Used / Refurbished)
-
-| Setting | Default | Description |
-| :--- | :--- | :--- |
-| **Search Ranking** (`sort`) | `Best Match` | `Best Match` (`relevance`), `Newly Listed` (`newest`), or `Price + Shipping: Lowest First` (`price_asc`). |
-| **Listing Format** (`listing_format`) | `Buy It Now Only` | Defaults to fixed-price (`buy_it_now`) so 1 EUR active auction bids don't skew target-price scoring; switch to `all` to include auctions. |
-| **Second-Hand Condition Lock** (`condition_scope`) | `Used & Refurbished` | Locked to `all_second_hand`, `used_only`, or `refurbished_only` — brand-new (`Neuf`) retail items are never fetched. |
+| **Search Ranking** (`sort`) | `Best Match` | `Best Match` (`relevance`), `Newly Listed` (`newest` -> `newlyListed`), or `Price + Shipping: Lowest First` (`price_asc` -> `price`). |
+| **Listing Format** (`listing_format`) | `Buy It Now Only` | Defaults to `buyingOptions:{FIXED_PRICE}` so 1 EUR active auction bids don't skew target-price scoring; switch to `all` to include `AUCTION` and `BEST_OFFER`. |
+| **Second-Hand Condition Lock** (`condition_scope`) | `Used & Refurbished` | Locked to `conditionIds:{2000..6000}` (`all_second_hand`, `used_only`, or `refurbished_only`) — brand-new (`1000`/`1500`/`1750`) retail items are never fetched. |
 | **Include For Parts / Not Working** (`include_for_parts`) | Unchecked | Optionally includes eBay condition `7000` (defective / for parts). |
-| **Item Location** (`location_scope`) | `European Union` | `European Union` (`eu`), `France Only` (`france`), or `Worldwide` (`worldwide`). |
+| **Item Location** (`location_scope`) | `European Union` | `European Union` (`eu` -> `itemLocationRegion:EUROPEAN_UNION`), `France Only` (`france` -> `itemLocationCountry:FR`), or `Worldwide` (`worldwide` -> `itemLocationRegion:WORLDWIDE`), always shippable to France (`deliveryCountry:FR`). |
 | **Exclude Ended / Sold Listings** (`exclude_sold`) | Checked | Skips ended or out-of-stock listings. |
-| **Min Price (EUR)** (`min_price`) | *(empty)* | Minimum EUR price floor (`_udlo`). |
+| **Min Price (EUR)** (`min_price`) | *(empty)* | Minimum EUR price floor in the Browse API `price:[min..max],priceCurrency:EUR` filter. |
 
 ### Wallapop, ParuVendu Mon Débarras, Label Emmaüs, Cash Converters & 2ememain Options
 
@@ -162,7 +155,7 @@ docker compose exec php php bin/console app:search:start \
 docker compose exec php php bin/console app:search:start \
   --price=300 \
   --unlimited \
-  --interval=30 \
+  --interval=360 \
   --providers=leboncoin,vinted \
   -o leboncoin.sort=relevance \
   -o leboncoin.allow_shipping=true \

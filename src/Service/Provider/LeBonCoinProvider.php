@@ -439,15 +439,15 @@ class LeBonCoinProvider extends AbstractHttpListingProvider
                 $excludeSold,
             );
 
-            if ($ssrBlocked) {
-                break;
-            }
-
             foreach ($passResults as $dto) {
                 $listings[] = $dto;
                 if (null !== $limit && \count($listings) >= $limit) {
                     break 2;
                 }
+            }
+
+            if ($ssrBlocked) {
+                break;
             }
         }
 

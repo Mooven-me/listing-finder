@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App;
 
 use App\Message\RunDueCronTasksMessage;
+use App\Message\RunLeBonCoinCronTasksMessage;
 use Symfony\Component\Scheduler\Attribute\AsSchedule;
 use Symfony\Component\Scheduler\RecurringMessage;
 use Symfony\Component\Scheduler\Schedule as SymfonySchedule;
@@ -26,6 +27,7 @@ class Schedule implements ScheduleProviderInterface
             ->processOnlyLastMissedRun(true)
             ->add(
                 RecurringMessage::every('1 minute', new RunDueCronTasksMessage()),
+                RecurringMessage::every('1 minute', new RunLeBonCoinCronTasksMessage()),
             );
     }
 }
