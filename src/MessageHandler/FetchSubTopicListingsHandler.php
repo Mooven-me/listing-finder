@@ -49,7 +49,16 @@ class FetchSubTopicListingsHandler
             $this->entityManager->flush();
         }
 
-        $provider = $this->providerRegistry->get($message->providerName);
+        try {
+            $provider = $this->providerRegistry->get($message->providerName);
+        } catch (\InvalidArgumentException) {
+            $this->logger->info('Skipping removed or unknown listing provider "{provider}" for search #{searchId}.', [
+                'provider' => $message->providerName,
+                'searchId' => $message->searchRequestId,
+            ]);
+
+            return;
+        }
         $fetchedDtos = $provider->search(
             $message->subTopic,
             $searchRequest->getTargetPrice(),

@@ -17,7 +17,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 
 #[AsCommand(
     name: 'app:search:stop',
-    description: 'Disable and remove the recurring 30-minute cron task for a topic (or list active cron tasks).',
+    description: 'Disable and remove the recurring cron task for a topic (or list active cron tasks).',
     aliases: ['app:cron:remove', 'app:search:remove'],
 )]
 class SearchStopCommand extends Command
@@ -128,11 +128,12 @@ class SearchStopCommand extends Command
                 (string) $task->getRunCount(),
                 $task->getLastRunAt()?->format('Y-m-d H:i:s') ?? 'Never',
                 $task->getNextRunAt()->format('Y-m-d H:i:s'),
+                $task->hasLeBonCoinEnabled() ? ($task->getLeboncoinNextRunAt()?->format('Y-m-d H:i:s') ?? 'N/A') : 'Off',
             ];
         }
 
         $io->table(
-            ['Cron ID', 'Search ID', 'Topic', 'Target Price', 'Interval', 'Runs', 'Last Run', 'Next Run'],
+            ['Cron ID', 'Search ID', 'Topic', 'Target Price', 'Interval', 'Runs', 'Last Run', 'Next Run', 'LeBonCoin 24h Next'],
             $rows,
         );
     }

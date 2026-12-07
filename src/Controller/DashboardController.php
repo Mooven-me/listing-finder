@@ -227,7 +227,7 @@ class DashboardController extends AbstractController
             subTopicsCount: $subTopicsCount,
             enableImages: $this->llmClient->supportsVision() && (bool) $request->request->get('enable_images', false),
             limitPerSubTopic: $limitPerSubTopic,
-            intervalMinutes: max(5, min(1440, (int) $request->request->get('interval', 30))),
+            intervalMinutes: max(5, min(10080, (int) $request->request->get('interval', CronTask::DEFAULT_INTERVAL_MINUTES))),
             providers: $providers,
             providerOptions: [],
         );
@@ -310,7 +310,13 @@ class DashboardController extends AbstractController
 
         $limit = $searchRequest->getCronTask() ? $searchRequest->getCronTask()->getLimitPerSubTopic() : 25;
         $searchRequest->setStatus(SearchStatus::Processing);
-        $searchRequest->getCronTask()?->markExecuted();
+        $cronTask = $searchRequest->getCronTask();
+        if (null !== $cronTask) {
+            $cronTask->markExecuted();
+            if ($cronTask->hasLeBonCoinEnabled()) {
+                $cronTask->markLeBonCoinExecuted();
+            }
+        }
         $this->entityManager->flush();
 
         $dispatched = $this->searchDispatcher->dispatchSearchJobs($searchRequest, $limit);
@@ -422,11 +428,11 @@ class DashboardController extends AbstractController
             $this->entityManager->flush();
             $this->addFlash('info', sprintf('Paused recurring cron task for Search #%d.', $id));
         } else {
-            $cronTask = new CronTask($searchRequest, 30, null);
+            $cronTask = new CronTask($searchRequest, CronTask::DEFAULT_INTERVAL_MINUTES, null);
             $searchRequest->setCronTask($cronTask);
             $this->entityManager->persist($cronTask);
             $this->entityManager->flush();
-            $this->addFlash('success', sprintf('Enabled recurring 30-minute cron task for Search #%d.', $id));
+            $this->addFlash('success', sprintf('Enabled recurring 6-hour cron task (with dedicated 24-hour cron for LeBonCoin) for Search #%d.', $id));
         }
 
         return $this->redirectToRoute('app_dashboard', ['search' => $id]);

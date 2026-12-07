@@ -14,7 +14,6 @@ class ListingProviderRegistry
     private const PREFERRED_ORDER = [
         'leboncoin',
         'vinted',
-        'backmarket',
         'ebay',
         'wallapop',
         'paruvendu',
@@ -33,11 +32,16 @@ class ListingProviderRegistry
         #[AutowireIterator('app.listing_provider')]
         iterable $providers,
         #[Autowire(env: 'LISTING_PROVIDERS_ENABLED')]
-        private readonly string $defaultEnabledProviders = 'leboncoin,vinted,backmarket,ebay,wallapop,paruvendu,labelemmaus,cashconverters,2ememain,mock',
+        private readonly string $defaultEnabledProviders = 'leboncoin,vinted,ebay,wallapop,paruvendu,labelemmaus,cashconverters,2ememain,mock',
     ) {
         foreach ($providers as $provider) {
             $this->providersByName[strtolower($provider->getName())] = $provider;
         }
+    }
+
+    public function has(string $name): bool
+    {
+        return isset($this->providersByName[strtolower(trim($name))]);
     }
 
     public function get(string $name): ListingProviderInterface
@@ -57,8 +61,12 @@ class ListingProviderRegistry
      */
     public function resolveProviders(?array $names = null): array
     {
-        if (null === $names || [] === $names) {
-            $names = array_values(array_filter(array_map('trim', explode(',', $this->defaultEnabledProviders)), static fn (string $v): bool => '' !== $v));
+        $usingDefaults = null === $names || [] === $names;
+        if ($usingDefaults) {
+            $names = array_values(array_filter(
+                array_map('trim', explode(',', $this->defaultEnabledProviders)),
+                fn (string $v): bool => '' !== $v && $this->has($v),
+            ));
         }
 
         $resolved = [];

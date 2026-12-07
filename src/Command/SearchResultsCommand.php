@@ -138,7 +138,15 @@ class SearchResultsCommand extends Command
 
         $cronTask = $searchRequest->getCronTask();
         $cronSummary = null !== $cronTask
-            ? sprintf('ACTIVE (Every %d min | Runs: %d | Next: %s)', $cronTask->getIntervalMinutes(), $cronTask->getRunCount(), $cronTask->getNextRunAt()->format('Y-m-d H:i:s'))
+            ? sprintf(
+                'ACTIVE (Every %d min | Runs: %d | Next: %s%s)',
+                $cronTask->getIntervalMinutes(),
+                $cronTask->getRunCount(),
+                $cronTask->getNextRunAt()->format('Y-m-d H:i:s'),
+                $cronTask->hasLeBonCoinEnabled() && null !== $cronTask->getLeboncoinNextRunAt()
+                    ? sprintf(' | LeBonCoin 24h Next: %s', $cronTask->getLeboncoinNextRunAt()->format('Y-m-d H:i:s'))
+                    : '',
+            )
             : 'DISABLED (Removed from cron_task table)';
 
         if ((bool) $input->getOption('json')) {
@@ -156,6 +164,7 @@ class SearchResultsCommand extends Command
                     'cron_active' => null !== $cronTask,
                     'cron_interval_minutes' => $cronTask?->getIntervalMinutes(),
                     'cron_next_run_at' => $cronTask?->getNextRunAt()->format(\DateTimeInterface::ATOM),
+                    'leboncoin_cron_next_run_at' => $cronTask?->getLeboncoinNextRunAt()?->format(\DateTimeInterface::ATOM),
                 ],
                 'must_buy' => null === $selectedCategory || DealCategory::MustBuy === $selectedCategory
                     ? array_map($this->normalizeEvaluation(...), $mustBuy)

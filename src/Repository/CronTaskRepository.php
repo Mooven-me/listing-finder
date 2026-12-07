@@ -41,6 +41,27 @@ class CronTaskRepository extends ServiceEntityRepository
     /**
      * @return list<CronTask>
      */
+    public function findDueLeBonCoinTasks(?\DateTimeImmutable $now = null): array
+    {
+        $referenceTime = $now ?? new \DateTimeImmutable();
+
+        /** @var list<CronTask> $tasks */
+        $tasks = $this->createQueryBuilder('ct')
+            ->innerJoin('ct.searchRequest', 'sr')
+            ->addSelect('sr')
+            ->andWhere('ct.leboncoinNextRunAt IS NOT NULL')
+            ->andWhere('ct.leboncoinNextRunAt <= :now')
+            ->setParameter('now', $referenceTime)
+            ->orderBy('ct.leboncoinNextRunAt', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $tasks;
+    }
+
+    /**
+     * @return list<CronTask>
+     */
     public function findAllOrdered(): array
     {
         /** @var list<CronTask> $tasks */

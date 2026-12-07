@@ -299,6 +299,47 @@ final class LeBonCoinProviderTest extends TestCase
         self::assertCount(1, $requests);
     }
 
+    public function testPreservesPageOneListingsWhenPageTwoHits403Cooldown(): void
+    {
+        $health = new ProviderHealthService(new ArrayAdapter(), new NullLogger());
+        $requests = [];
+
+        $httpClient = new MockHttpClient(function (string $method, string $url) use (&$requests): MockResponse {
+            $requests[] = $method.' '.$url;
+            parse_str((string) parse_url($url, \PHP_URL_QUERY), $query);
+            $page = isset($query['page']) ? (int) $query['page'] : 1;
+
+            if (1 === $page) {
+                return new MockResponse($this->buildNextDataHtml([
+                    ['list_id' => 4001, 'subject' => 'Alimentation 1000W Modulaire A', 'price' => [70], 'url' => 'https://www.leboncoin.fr/ad/4001'],
+                    ['list_id' => 4002, 'subject' => 'Alimentation 1000W Modulaire B', 'price' => [75], 'url' => 'https://www.leboncoin.fr/ad/4002'],
+                ], maxPages: 3));
+            }
+
+            return new MockResponse('<html>DataDome captcha</html>', ['http_code' => 403]);
+        });
+
+        $provider = new LeBonCoinProvider(
+            httpClient: $httpClient,
+            logger: new NullLogger(),
+            mockListingProvider: new MockListingProvider(),
+            decoder: new JsonEncoder(),
+            geocoder: new FrenchGeocoderService($httpClient, new ArrayAdapter(), new NullLogger()),
+            fallbackToMock: false,
+            maxUnlimitedPages: 3,
+            providerHealth: $health,
+        );
+
+        $results = $provider->search('alimentation modulaire', 75.0, null, []);
+
+        self::assertCount(2, $results);
+        self::assertSame(['4001', '4002'], array_map(static fn ($d): string => $d->externalId, $results));
+        self::assertTrue($health->isCoolingDown('leboncoin'));
+        self::assertCount(2, $requests);
+        self::assertStringNotContainsString('api.leboncoin.fr', $requests[0]);
+        self::assertStringNotContainsString('api.leboncoin.fr', $requests[1]);
+    }
+
     private function createProvider(MockHttpClient $httpClient, int $maxUnlimitedPages = 15): LeBonCoinProvider
     {
         $geocoder = new FrenchGeocoderService($httpClient, new ArrayAdapter(), new NullLogger());
