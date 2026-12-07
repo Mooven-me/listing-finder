@@ -50,7 +50,7 @@ The dashboard updates in real time as background workers discover and evaluate l
 ### 1. Clone and Configure
 
 ```bash
-git clone <your-repository-url> listing-finder
+git clone https://github.com/Mooven-me/listing-finder listing-finder
 cd listing-finder
 cp .env .env.local
 ```
