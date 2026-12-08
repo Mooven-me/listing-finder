@@ -19,7 +19,7 @@
         "symfony/console": "8.1.*",
         "symfony/css-selector": "8.1.*",
         "symfony/doctrine-messenger": "8.1.*",
-        "symfony/dom-crawler": "8.1.*",
+        "symfony/dom-crawler": "8.2.*",
         "symfony/dotenv": "8.1.*",
         "symfony/flex": "^2",
         "symfony/form": "8.1.*",
